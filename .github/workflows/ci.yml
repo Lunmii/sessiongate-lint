@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-self-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Run Unit Tests
+        run: go test -count=1 -v ./...
+
+      - name: Build CLI
+        run: go build ./cmd/sessiongate-lint
+
+      - name: Run Blast-Radius Linter on Example Policies & CI Workflows
+        run: go run ./cmd/sessiongate-lint -dir ./examples/policies -workflows-dir ./.github/workflows -format markdown

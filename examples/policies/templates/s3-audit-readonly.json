@@ -1,0 +1,33 @@
+{
+  "name": "s3-audit-readonly",
+  "description": "Scoped S3 read-only access for Week 4 kill-switch polling validation",
+  "max_ttl_seconds": 900,
+  "parameters": {
+    "bucket_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      "required": true,
+      "max_length": 63
+    },
+    "object_key": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_./-]{1,128}$",
+      "required": true,
+      "max_length": 128
+    }
+  },
+  "policy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "S3ScopedObjectRead",
+        "Effect": "Allow",
+        "Action": [
+          "s3:GetObject",
+          "s3:HeadObject"
+        ],
+        "Resource": "arn:aws:s3:::${bucket_name}/${object_key}"
+      }
+    ]
+  }
+}

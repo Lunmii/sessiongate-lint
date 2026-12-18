@@ -1,0 +1,51 @@
+name: "SessionGate Blast-Radius Linter"
+description: "Scan GitHub Actions workflows and SessionGate IAM templates for blast radius, standing keys, and worst-case dollar exposure."
+author: "SessionGate"
+
+inputs:
+  policies-dir:
+    description: "Path to SessionGate policies directory (skipped if absent)"
+    required: false
+    default: "./policies"
+  workflows-dir:
+    description: "Path to GitHub Actions workflows directory"
+    required: false
+    default: "./.github/workflows"
+  detection-window:
+    description: "Detection + kill + IAM propagation window in seconds"
+    required: false
+    default: "30"
+  max-exposure-usd:
+    description: "Optional max worst-case USD exposure in detection window (0 disables budget fail)"
+    required: false
+    default: "0"
+  fail-on-high:
+    description: "Fail PR check on HIGH severity findings in addition to CRITICAL"
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: "1.24"
+
+    - name: Build and run sessiongate-lint
+      shell: bash
+      run: |
+        go -C "${{ github.action_path }}" build -o /tmp/sessiongate-lint ./cmd/sessiongate-lint
+        set +e
+        /tmp/sessiongate-lint \
+          -dir "${{ inputs.policies-dir }}" \
+          -workflows-dir "${{ inputs.workflows-dir }}" \
+          -detection-window "${{ inputs.detection-window }}" \
+          -max-exposure-usd "${{ inputs.max-exposure-usd }}" \
+          -fail-on-high="${{ inputs.fail-on-high }}" \
+          -format markdown > /tmp/sessiongate-lint.md
+        RC=$?
+        set -e
+        cat /tmp/sessiongate-lint.md >> "$GITHUB_STEP_SUMMARY"
+        cat /tmp/sessiongate-lint.md
+        exit "$RC"

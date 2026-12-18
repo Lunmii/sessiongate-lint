@@ -1,0 +1,22 @@
+{
+  "authz_mappings": [
+    {
+      "sub": "repo:octo-org/octo-repo:ref:refs/heads/main",
+      "job_workflow_ref": "octo-org/octo-repo/.github/workflows/agent-kill-acceptance.yml@refs/heads/main",
+      "allowed_manifests": [
+        "soc-triage-readonly",
+        "s3-audit-readonly"
+      ],
+      "ceiling_role": "arn:aws:iam::123456789012:role/agent-ceiling-role-prod"
+    },
+    {
+      "sub": "repo:my-org/backend:ref:refs/heads/main",
+      "job_workflow_ref": "my-org/backend/.github/workflows/agent.yml@refs/heads/main",
+      "allowed_manifests": [
+        "soc-triage-readonly",
+        "s3-audit-readonly"
+      ],
+      "ceiling_role": "arn:aws:iam::123456789012:role/agent-ceiling-role-prod"
+    }
+  ]
+}

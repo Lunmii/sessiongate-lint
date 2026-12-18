@@ -1,0 +1,27 @@
+{
+  "name": "soc-triage-readonly",
+  "description": "Scoped EC2 read-only triage access for a single instance",
+  "max_ttl_seconds": 900,
+  "parameters": {
+    "instance_id": {
+      "type": "string",
+      "pattern": "^i-[0-9a-f]{8,17}$",
+      "required": true,
+      "max_length": 32
+    }
+  },
+  "policy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "EC2TriageReadOnly",
+        "Effect": "Allow",
+        "Action": [
+          "ec2:DescribeInstances",
+          "ec2:DescribeInstanceStatus"
+        ],
+        "Resource": "arn:aws:ec2:*:*:instance/${instance_id}"
+      }
+    ]
+  }
+}
