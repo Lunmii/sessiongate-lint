@@ -1,6 +1,9 @@
 name: "SessionGate Blast-Radius Linter"
 description: "Scan GitHub Actions workflows and SessionGate IAM templates for blast radius, standing keys, and worst-case dollar exposure."
 author: "SessionGate"
+branding:
+  icon: "shield"
+  color: "green"
 
 inputs:
   policies-dir:

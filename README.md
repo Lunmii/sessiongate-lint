@@ -1,6 +1,10 @@
 # SessionGate Blast-Radius Linter
 
+[![CI](https://github.com/Lunmii/sessiongate-lint/actions/workflows/ci.yml/badge.svg)](https://github.com/Lunmii/sessiongate-lint/actions/workflows/ci.yml)
+
 Static security & worst-case spend analyzer for **GitHub Actions workflows** and **SessionGate IAM templates** — zero dependencies, zero AWS credentials required.
+
+> **Why scan before merge?** Real AWS IAM testing in `eu-north-1` shows that once an active STS session warms S3's authorization cache, inline `PutRolePolicy` denies can take up to **`~239s`** to cut off in-flight access. Catching standing keys, wildcards, and oversized policies in Pull Requests eliminates that blast radius before any workflow touches AWS.
 
 Catches before merge:
 - **Standing AWS Keys in Workflows:** Flags `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` usage and unguarded `pull_request_target` + AI agent steps.
