@@ -1,0 +1,45 @@
+{
+  "name": "s3-log-triage-readonly",
+  "description": "Read-only S3 log inspection pinned to a single environment, service, and log filename",
+  "max_ttl_seconds": 600,
+  "parameters": {
+    "bucket_name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+      "required": true,
+      "max_length": 63
+    },
+    "env": {
+      "type": "string",
+      "pattern": "^(dev|staging|prod)$",
+      "required": true,
+      "max_length": 10
+    },
+    "service": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{2,32}$",
+      "required": true,
+      "max_length": 32
+    },
+    "log_file": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_.-]{1,64}\\.log$",
+      "required": true,
+      "max_length": 68
+    }
+  },
+  "policy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "S3ScopedLogRead",
+        "Effect": "Allow",
+        "Action": [
+          "s3:GetObject",
+          "s3:HeadObject"
+        ],
+        "Resource": "arn:aws:s3:::${bucket_name}/logs/${env}/${service}/${log_file}"
+      }
+    ]
+  }
+}

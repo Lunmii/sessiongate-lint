@@ -3,7 +3,6 @@ package linter
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -40,9 +39,15 @@ func ScanWorkflowsDir(workflowsDir string) ([]WorkflowReport, error) {
 	}
 	sort.Strings(files)
 
+	wfRoot, err := os.OpenRoot(workflowsDir)
+	if err != nil {
+		return nil, fmt.Errorf("linter: failed opening workflows root %s: %w", workflowsDir, err)
+	}
+	defer wfRoot.Close()
+
 	reports := make([]WorkflowReport, 0, len(files))
 	for _, fname := range files {
-		raw, err := os.ReadFile(filepath.Join(workflowsDir, fname))
+		raw, err := readRootFile(wfRoot, fname)
 		if err != nil {
 			return nil, fmt.Errorf("linter: failed reading workflow %s: %w", fname, err)
 		}

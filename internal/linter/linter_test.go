@@ -151,3 +151,43 @@ func TestMaxExposureUSDGate(t *testing.T) {
 		t.Errorf("expected EXCEEDS_MAX_EXPOSURE_USD finding, got:\n%s", report.FormatMarkdown())
 	}
 }
+
+func TestCredentialMintingActionRule(t *testing.T) {
+	tmp := t.TempDir()
+	tmplDir := filepath.Join(tmp, "templates")
+	_ = os.MkdirAll(tmplDir, 0o755)
+	_ = os.WriteFile(filepath.Join(tmp, "authz.json"), []byte(`{
+		"authz_mappings": [{
+			"sub": "repo:org/app:ref:refs/heads/main",
+			"job_workflow_ref": "org/app/.github/workflows/agent.yml@refs/heads/main",
+			"allowed_manifests": ["bad-mint"],
+			"ceiling_role": "arn:aws:iam::123456789012:role/Ceiling"
+		}]
+	}`), 0o644)
+	_ = os.WriteFile(filepath.Join(tmplDir, "bad-mint.json"), []byte(`{
+		"name": "bad-mint",
+		"max_ttl_seconds": 300,
+		"parameters": {
+			"role_name": { "type": "string", "pattern": "^[a-z0-9-]+$", "required": true, "max_length": 32 }
+		},
+		"policy": {
+			"Version": "2012-10-17",
+			"Statement": [{
+				"Effect": "Allow",
+				"Action": ["sts:AssumeRole", "secretsmanager:GetSecretValue", "ecr:GetAuthorizationToken"],
+				"Resource": "arn:aws:iam::123456789012:role/${role_name}"
+			}]
+		}
+	}`), 0o644)
+
+	report, err := LintDir(tmp, Options{})
+	if err != nil {
+		t.Fatalf("LintDir failed: %v", err)
+	}
+	if report.Passed || report.CriticalCount() < 3 {
+		t.Fatalf("expected >=3 CRITICAL CREDENTIAL_MINTING_ACTION findings, got passed=%v critical=%d", report.Passed, report.CriticalCount())
+	}
+	if !strings.Contains(report.FormatMarkdown(), "CREDENTIAL_MINTING_ACTION") {
+		t.Errorf("expected CREDENTIAL_MINTING_ACTION in report:\n%s", report.FormatMarkdown())
+	}
+}
