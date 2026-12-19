@@ -3,6 +3,7 @@ package linter
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,6 +12,15 @@ import (
 
 	"github.com/Lunmii/sessiongate-lint/internal/policy"
 )
+
+func readRootFile(root *os.Root, relPath string) ([]byte, error) {
+	f, err := root.Open(relPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
 
 type Severity string
 
@@ -61,6 +71,24 @@ type LintReport struct {
 	AuthZFindings          []Finding        `json:"authz_findings"`
 	Workflows              []WorkflowReport `json:"workflows,omitempty"`
 	Passed                 bool             `json:"passed"`
+}
+
+// CriticalCount returns the total number of CRITICAL findings across templates and authz mappings.
+func (r *LintReport) CriticalCount() int {
+	n := 0
+	for _, tr := range r.Templates {
+		for _, f := range tr.Findings {
+			if f.Severity == SeverityCritical {
+				n++
+			}
+		}
+	}
+	for _, f := range r.AuthZFindings {
+		if f.Severity == SeverityCritical {
+			n++
+		}
+	}
+	return n
 }
 
 type Options struct {
@@ -137,9 +165,15 @@ func LintDir(policiesDir string, opts Options) (*LintReport, error) {
 		}
 		sort.Strings(fileNames)
 
+		policyRoot, err := os.OpenRoot(policiesDir)
+		if err != nil {
+			return nil, fmt.Errorf("linter: failed opening policies root %s: %w", policiesDir, err)
+		}
+		defer policyRoot.Close()
+
 		for _, fname := range fileNames {
 			fullPath := filepath.Join(templatesDir, fname)
-			raw, err := os.ReadFile(fullPath)
+			raw, err := readRootFile(policyRoot, filepath.Join("templates", fname))
 			if err != nil {
 				return nil, fmt.Errorf("linter: failed reading %s: %w", fullPath, err)
 			}
@@ -151,8 +185,7 @@ func LintDir(policiesDir string, opts Options) (*LintReport, error) {
 		}
 
 		// Lint authz.json if present
-		authzPath := filepath.Join(policiesDir, "authz.json")
-		if rawAuthz, err := os.ReadFile(authzPath); err == nil {
+		if rawAuthz, err := readRootFile(policyRoot, "authz.json"); err == nil {
 			report.AuthZFindings = lintAuthZBytes(rawAuthz, seenTemplates)
 		} else {
 			report.AuthZFindings = append(report.AuthZFindings, Finding{
@@ -369,6 +402,13 @@ func lintTemplateBytes(fileName string, raw []byte, detectionWindowSec int, maxE
 					Code:     "WILDCARD_ACTION",
 					Message:  fmt.Sprintf("Wildcard IAM action %q is forbidden in scoped agent templates", act),
 				})
+			} else if isCredentialMintingAction(svc, op) {
+				tr.Findings = append(tr.Findings, Finding{
+					Target:   tr.Name,
+					Severity: SeverityCritical,
+					Code:     "CREDENTIAL_MINTING_ACTION",
+					Message:  fmt.Sprintf("Action %q mints or retrieves out-of-band credentials that bypass SessionGate's kill switch", act),
+				})
 			} else if class == "PrivEsc" || class == "Destructive" {
 				tr.Findings = append(tr.Findings, Finding{
 					Target:   tr.Name,
@@ -557,7 +597,8 @@ func classifyAction(svc, op string) string {
 		return "CostBearing"
 	}
 	if strings.HasPrefix(op, "Get") || strings.HasPrefix(op, "Describe") ||
-		strings.HasPrefix(op, "List") || strings.HasPrefix(op, "Head") {
+		strings.HasPrefix(op, "List") || strings.HasPrefix(op, "Head") ||
+		strings.HasPrefix(op, "Filter") || strings.HasPrefix(op, "Lookup") {
 		return "ReadOnly"
 	}
 	return "Mutate"
@@ -661,4 +702,32 @@ func (r *LintReport) FormatMarkdown() string {
 	}
 
 	return b.String()
+}
+
+// isCredentialMintingAction identifies IAM actions that mint credentials or retrieve
+// long-lived secrets outside SessionGate's kill-switch control.
+func isCredentialMintingAction(svc, op string) bool {
+	s := strings.ToLower(strings.TrimSpace(svc))
+	o := strings.ToLower(strings.TrimSpace(op))
+	if s == "iam" {
+		return true
+	}
+	switch s + ":" + o {
+	case "sts:assumerole",
+		"sts:getsessiontoken",
+		"sts:getfederationtoken",
+		"sts:assumerolewithwebidentity",
+		"sts:assumerolewithsaml",
+		"ecr:getauthorizationtoken",
+		"ecr-public:getauthorizationtoken",
+		"secretsmanager:getsecretvalue",
+		"ssm:getparameter",
+		"ssm:getparameters",
+		"ssm:getparametersbypath",
+		"cognito-identity:getcredentialsforidentity",
+		"cognito-identity:getopenidtoken":
+		return true
+	default:
+		return false
+	}
 }

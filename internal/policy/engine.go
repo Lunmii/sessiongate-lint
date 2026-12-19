@@ -1,15 +1,25 @@
 package policy
 
 import (
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 )
+
+func readFileFromRoot(root *os.Root, relPath string) ([]byte, error) {
+	f, err := root.Open(relPath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
 
 type Engine struct {
 	mu         sync.RWMutex
@@ -29,11 +39,17 @@ func (e *Engine) LoadFromDir(dirPath string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	hasher := sha1.New()
+	hasher := sha256.New()
+
+	root, err := os.OpenRoot(dirPath)
+	if err != nil {
+		return fmt.Errorf("failed opening policy root %s: %w", dirPath, err)
+	}
+	defer root.Close()
 
 	// 1. Load authz mappings
 	authzFile := filepath.Join(dirPath, "authz.json")
-	data, err := os.ReadFile(authzFile)
+	data, err := readFileFromRoot(root, "authz.json")
 	if err != nil {
 		return fmt.Errorf("failed reading authz config %s: %w", authzFile, err)
 	}
@@ -57,7 +73,7 @@ func (e *Engine) LoadFromDir(dirPath string) error {
 			continue
 		}
 		tmplPath := filepath.Join(templatesDir, entry.Name())
-		tData, err := os.ReadFile(tmplPath)
+		tData, err := readFileFromRoot(root, filepath.Join("templates", entry.Name()))
 		if err != nil {
 			return fmt.Errorf("failed reading template %s: %w", tmplPath, err)
 		}
@@ -76,8 +92,8 @@ func (e *Engine) LoadFromDir(dirPath string) error {
 
 	e.mappings = authzCfg.Mappings
 	e.templates = loadedTemplates
-	// Record policy digest/commit hash (40-char hex string)
-	e.commitHash = hex.EncodeToString(hasher.Sum(nil))
+	// Record policy digest/commit hash (40-char hex prefix of SHA-256)
+	e.commitHash = hex.EncodeToString(hasher.Sum(nil))[:40]
 
 	return nil
 }

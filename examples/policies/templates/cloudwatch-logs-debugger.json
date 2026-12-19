@@ -1,0 +1,40 @@
+{
+  "name": "cloudwatch-logs-debugger",
+  "description": "Read-only CloudWatch Logs triage pinned to a single application log group",
+  "max_ttl_seconds": 600,
+  "parameters": {
+    "aws_region": {
+      "type": "string",
+      "pattern": "^[a-z]{2}-[a-z-]+-[0-9]+$",
+      "required": true,
+      "max_length": 24
+    },
+    "account_id": {
+      "type": "string",
+      "pattern": "^[0-9]{12}$",
+      "required": true,
+      "max_length": 12
+    },
+    "log_group_name": {
+      "type": "string",
+      "pattern": "^/aws/[a-zA-Z0-9_./-]{1,96}$",
+      "required": true,
+      "max_length": 102
+    }
+  },
+  "policy": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "CloudWatchLogsScopedRead",
+        "Effect": "Allow",
+        "Action": [
+          "logs:FilterLogEvents",
+          "logs:GetLogEvents",
+          "logs:DescribeLogStreams"
+        ],
+        "Resource": "arn:aws:logs:${aws_region}:${account_id}:log-group:${log_group_name}:*"
+      }
+    ]
+  }
+}
