@@ -1,1079 +1,711 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark scroll-smooth">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SessionGate — Agentic IAM &amp; Zero-Trust Execution Boundary</title>
+  <title>SessionGate — Zero-Trust AWS Credential Broker &amp; SigV4 Kill Switch</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
   <style>
-    .bp-grid {
+    :root { color-scheme: dark; }
+    body {
+      background-color: #09090B;
+      color: #FAFAFA;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .subtle-grid {
       background-image:
-        linear-gradient(to right, rgba(148, 163, 184, 0.065) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.065) 1px, transparent 1px);
-      background-size: 32px 32px;
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
     }
-    @keyframes scanPulse {
-      0%, 100% { opacity: 0.45; }
-      50% { opacity: 1; }
+    @keyframes subtleFlow {
+      to { stroke-dashoffset: -24; }
     }
-    .gate-pulse { animation: scanPulse 2s ease-in-out infinite; }
-
-    @keyframes traceFlow {
-      to { stroke-dashoffset: -48; }
+    .signal-path {
+      stroke-dasharray: 4 4;
+      animation: subtleFlow 1.4s linear infinite;
     }
-    .wire-flow {
-      stroke-dasharray: 6 6;
-      animation: traceFlow 1.6s linear infinite;
-    }
-    .wire-flow-fast {
-      stroke-dasharray: 5 5;
-      animation: traceFlow 0.75s linear infinite;
-    }
-
-    @keyframes rowCommit {
-      0% { background-color: rgba(16, 185, 129, 0.25); }
-      100% { background-color: transparent; }
-    }
-    .row-flash-ok { animation: rowCommit 1.1s ease-out; }
-
-    @keyframes rowCommitErr {
-      0% { background-color: rgba(239, 68, 68, 0.25); }
-      100% { background-color: transparent; }
-    }
-    .row-flash-err { animation: rowCommitErr 1.1s ease-out; }
-
-    @keyframes gateActive {
-      0%, 100% { box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.5), 0 0 14px rgba(56, 189, 248, 0.22); }
-      50% { box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.9), 0 0 22px rgba(56, 189, 248, 0.4); }
-    }
-    .gate-scanning { animation: gateActive 0.6s ease-in-out infinite; }
-
     @media (prefers-reduced-motion: reduce) {
-      .wire-flow, .wire-flow-fast, .gate-pulse, .gate-scanning { animation: none !important; }
+      .signal-path { animation: none !important; }
     }
   </style>
 </head>
-<body class="bg-[#070B12] text-[#E2E8F0] antialiased m-0 p-0 selection:bg-[#10B981]/30">
+<body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
 
-  <!-- Top Security Boundary Header -->
-  <header class="sticky top-0 z-30 bg-[#070B12]/90 backdrop-blur border-b border-[#1E293B]">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#09090B]/85 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
       <a href="#" class="flex items-center gap-2.5 shrink-0">
-        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <path d="M14 2L24 6.5V13.5C24 19.6 19.7 24.7 14 26C8.3 24.7 4 19.6 4 13.5V6.5L14 2Z" stroke="#10B981" stroke-width="1.75" fill="#0F172A"/>
-          <path d="M10.5 11.5V16.5M17.5 11.5V16.5M10.5 14H17.5" stroke="#38BDF8" stroke-width="1.75" stroke-linecap="square"/>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.25" y="2.25" width="19.5" height="19.5" rx="4.5" stroke="#E4E4E7" stroke-width="1.5"/>
+          <path d="M8 8.5V15.5M16 8.5V15.5M8 12H16" stroke="#10B981" stroke-width="1.75" stroke-linecap="square"/>
         </svg>
-        <span class="font-semibold tracking-tight text-base text-white">SessionGate</span>
-        <span class="hidden sm:inline-block px-2 py-0.5 text-[11px] font-mono rounded bg-[#10B981]/10 border border-[#10B981]/30 text-[#34D399]">
-          ZERO-TRUST IAM BROKER
+        <span class="font-semibold tracking-tight text-[15px] text-white">SessionGate</span>
+        <span class="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-zinc-400 border border-white/10 rounded bg-white/[0.03]">
+          v0.1.2
         </span>
       </a>
 
-      <nav class="hidden md:flex items-center gap-6 text-xs font-medium text-[#94A3B8]">
-        <a href="#architecture" class="hover:text-white transition-colors">Control Plane</a>
-        <a href="#workbench" class="hover:text-white transition-colors">Live Workbench</a>
-        <a href="#kill-telemetry" class="hover:text-white transition-colors">Kill Telemetry</a>
-        <a href="#limits" class="hover:text-white transition-colors">Security Boundaries</a>
+      <nav class="hidden md:flex items-center gap-7 text-[13px] font-medium text-zinc-400">
+        <a href="#benchmark" class="hover:text-white transition-colors">Benchmark</a>
+        <a href="#architecture" class="hover:text-white transition-colors">Architecture</a>
+        <a href="#controls" class="hover:text-white transition-colors">Security Controls</a>
+        <a href="#console" class="hover:text-white transition-colors">Control Console</a>
       </nav>
 
-      <div class="flex items-center gap-2 text-xs shrink-0">
-        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#1E293B] bg-[#0B1120] text-[#CBD5E1] hover:border-[#38BDF8] hover:text-white transition-colors font-mono">
-          sessiongate-lint@v0.1.2
+      <div class="flex items-center gap-2.5 text-[13px] shrink-0">
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 text-zinc-300 hover:text-white hover:border-white/20 bg-white/[0.02] transition-colors font-medium">
+          GitHub Action
         </a>
-        <a href="#workbench" class="px-3.5 py-1.5 rounded-md bg-[#10B981] text-[#042F2E] font-semibold hover:bg-[#34D399] transition-colors">
-          Open Workbench
+        <a href="#console"
+           class="inline-flex items-center px-3.5 py-1.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">
+          Open Console
         </a>
       </div>
     </div>
   </header>
 
-  <main class="bp-grid">
-    <!-- HERO: Split-Plane Security Architecture with Live Animated Circuit Topology -->
-    <section id="architecture" class="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-14 border-b border-[#1E293B]">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <!-- Left Pitch -->
-        <div class="lg:col-span-5 space-y-5">
-          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#0F172A] border border-[#1E293B] text-xs font-mono text-[#38BDF8]">
-            <span class="w-2 h-2 rounded-full bg-[#10B981] gate-pulse"></span>
-            <span>AGENTIC IAM · DUAL-LISTENER CONTROL PLANE</span>
+  <main>
+    <!-- Hero Section -->
+    <section class="relative subtle-grid border-b border-white/[0.08]">
+      <div class="max-w-6xl mx-auto px-5 sm:px-6 pt-16 pb-20 sm:pt-20 sm:pb-24">
+        <div class="max-w-3xl">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>BYOC AWS Credential Broker &amp; Server-Side SigV4 Proxy</span>
           </div>
 
-          <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.1] text-white">
-            Give AI agents AWS access <span class="text-[#34D399]">on a tight leash.</span>
+          <h1 class="text-4xl sm:text-5xl lg:text-[54px] font-semibold tracking-[-0.03em] leading-[1.08] text-white">
+            Deterministic IAM boundaries for autonomous AWS agents.
           </h1>
 
-          <p class="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
-            Native GitHub OIDC hands an entire IAM role to every CI job. <strong class="text-white font-medium">SessionGate</strong> enforces regex-anchored session policies under 2,048 bytes, blocks runaway PR permissions pre-merge, and severs rogue agent sessions in <strong class="text-white font-medium">&lt;10ms via SigV4 Proxy Mode</strong> (or surgical <code class="font-mono text-white">aws:userid</code> IAM deny).
+          <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-2xl">
+            AWS STS credentials stay cached on S3 for nearly four minutes after an inline IAM Deny.
+            <span class="text-zinc-200">SessionGate</span> keeps raw STS keys off your agents, enforces regex-pinned session policies under 2,048 bytes, and cuts off rogue sessions in <span class="text-white font-medium">&lt;10ms locally</span>.
           </p>
 
-          <div class="grid grid-cols-3 gap-2.5 pt-1 font-mono text-xs">
-            <div class="p-3 rounded-lg bg-[#0B1120] border border-[#1E293B]">
-              <div class="text-[#F87171] font-semibold">239.1s → &lt;10ms</div>
-              <div class="text-[#94A3B8] mt-0.5">Live S3 cache vs proxy</div>
-            </div>
-            <div class="p-3 rounded-lg bg-[#0B1120] border border-[#1E293B]">
-              <div class="text-[#34D399] font-semibold">No Cred-Minting</div>
-              <div class="text-[#94A3B8] mt-0.5">sts/iam/secrets blocked</div>
-            </div>
-            <div class="p-3 rounded-lg bg-[#0B1120] border border-[#1E293B]">
-              <div class="text-[#38BDF8] font-semibold">HA KillSync</div>
-              <div class="text-[#94A3B8] mt-0.5">LISTEN + 2s overlap</div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
-            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-md bg-[#10B981] text-[#042F2E] font-semibold hover:bg-[#34D399] transition-colors">
-              Install Free GitHub Action (v0.1.2)
+          <div class="mt-8 flex flex-wrap items-center gap-3 text-sm">
+            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">
+              Install sessiongate-lint@v0.1.2
+              <span aria-hidden="true">→</span>
             </a>
-            <a href="#workbench" class="px-4 py-2 rounded-md border border-[#1E293B] bg-[#0B1120] text-[#E2E8F0] hover:border-[#38BDF8] transition-colors">
-              Try Live Workbench →
+            <a href="#console"
+               class="inline-flex items-center px-4 py-2.5 rounded-md border border-white/15 bg-[#111114] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">
+              Inspect Control Plane
             </a>
           </div>
         </div>
 
-        <!-- Right: Interactive Animated Signal-Path Blueprint -->
-        <div class="lg:col-span-7 rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 sm:p-5 space-y-3 font-mono text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1E293B]">
-            <span class="text-[#94A3B8]">LIVE SIGNAL TOPOLOGY</span>
-            <div class="flex items-center gap-1.5">
-              <button data-topo="vend" class="topo-btn px-2 py-1 rounded bg-[#38BDF8] text-[#082F49] font-semibold">Vend Flow</button>
-              <button data-topo="block" class="topo-btn px-2 py-1 rounded border border-[#1E293B] text-[#94A3B8] hover:text-white">Hostile Block</button>
-              <button data-topo="kill" class="topo-btn px-2 py-1 rounded border border-[#1E293B] text-[#94A3B8] hover:text-white">SSM Kill Pulse</button>
+        <!-- Key Verified Metrics Strip -->
+        <div class="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-white/[0.08] rounded-lg bg-[#111114] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Measured S3 Cache Lag</div>
+            <div class="mt-1.5 text-2xl font-semibold tracking-tight font-mono text-white">239.1s</div>
+            <div class="mt-1 text-xs text-zinc-400">Live eu-north-1 warm STS cutoff after IAM Deny</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Local Proxy Cutoff</div>
+            <div class="mt-1.5 text-2xl font-semibold tracking-tight font-mono text-emerald-400">&lt;10ms</div>
+            <div class="mt-1 text-xs text-zinc-400">HA sync via Postgres LISTEN/NOTIFY + 2s overlap</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Runtime Supply Chain</div>
+            <div class="mt-1.5 text-2xl font-semibold tracking-tight font-mono text-white">Go 1.26 + 1 dep</div>
+            <div class="mt-1 text-xs text-zinc-400">Stdlib + lib/pq only · 0 govulncheck / 0 gosec</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Custody Model</div>
+            <div class="mt-1.5 text-2xl font-semibold tracking-tight font-mono text-white">100% BYOC</div>
+            <div class="mt-1 text-xs text-zinc-400">Runs inside your AWS VPC · 15-min Terraform</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Empirical AWS Benchmark -->
+    <section id="benchmark" class="border-b border-white/[0.08]">
+      <div class="max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div class="lg:col-span-5 space-y-4">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">01 / Empirical Finding</div>
+            <h2 class="text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
+              Why native AWS IAM revocation fails machine-speed agents.
+            </h2>
+            <p class="text-sm text-zinc-400 leading-relaxed">
+              Temporary AWS STS credentials (<code class="font-mono text-zinc-200">ASIA...</code>) are stateless bearer tokens. When we attached an explicit inline <code class="font-mono text-zinc-200">Deny</code> policy conditioned on <code class="font-mono text-zinc-200">aws:userid</code> in <code class="font-mono text-zinc-200">eu-north-1</code>, fresh <code class="font-mono text-zinc-200">AssumeRole</code> calls stopped in 27.2s—but an already-warm S3 session completed <strong class="text-zinc-200 font-medium">44 consecutive 200 OK reads over 239.1 seconds</strong> before flipping to 403.
+            </p>
+            <div class="p-3.5 rounded-md border border-white/[0.08] bg-[#111114] font-mono text-xs text-zinc-300">
+              <div class="text-zinc-500 mb-1"># Reproduce in your own AWS sandbox ($0)</div>
+              <div>./bin/probe -mode sigv4 -region eu-north-1 \</div>
+              <div class="pl-4">-bucket &lt;canary-bucket&gt; -key telemetry/canary.txt</div>
             </div>
           </div>
 
-          <!-- Animated SVG Circuit Diagram -->
-          <div class="rounded-lg bg-[#070B12] border border-[#1E293B] p-3 overflow-x-auto">
-            <svg id="topo-svg" viewBox="0 0 640 285" class="w-full min-w-[500px] h-auto" xmlns="http://www.w3.org/2000/svg">
+          <div class="lg:col-span-7 rounded-lg border border-white/[0.08] bg-[#111114] p-6 space-y-5">
+            <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <span class="text-xs font-mono uppercase tracking-wider text-zinc-400">Revocation Cutoff Latency (Lower is Safer)</span>
+              <span class="text-xs font-mono text-zinc-500">eu-north-1 · verified</span>
+            </div>
+
+            <div class="space-y-4 text-xs font-mono">
+              <div>
+                <div class="flex justify-between mb-1.5">
+                  <span class="text-zinc-300">FinOps / AWS Billing Alerts</span>
+                  <span class="text-zinc-400">~1,800s (30 min)</span>
+                </div>
+                <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden">
+                  <div class="h-full bg-zinc-500 rounded" style="width: 100%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1.5">
+                  <span class="text-zinc-300">Native AWS S3 Warm STS Cache (44 leaked calls)</span>
+                  <span class="text-red-400">239.1s</span>
+                </div>
+                <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden">
+                  <div class="h-full bg-red-500/80 rounded" style="width: 68%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1.5">
+                  <span class="text-zinc-300">Native AWS Fresh AssumeRole Check</span>
+                  <span class="text-zinc-300">27.2s</span>
+                </div>
+                <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden">
+                  <div class="h-full bg-zinc-400 rounded" style="width: 18%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1.5">
+                  <span class="text-white font-medium">SessionGate SigV4 Proxy (Local Replica Cutoff)</span>
+                  <span class="text-emerald-400 font-semibold">&lt;0.01s (&lt;10ms)</span>
+                </div>
+                <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden">
+                  <div class="h-full bg-emerald-500 rounded" style="width: 2%"></div>
+                </div>
+              </div>
+            </div>
+
+            <p class="pt-2 border-t border-white/[0.06] text-xs text-zinc-500">
+              Qualification: &lt;10ms cutoff holds on the local proxy replica handling <code class="font-mono text-zinc-400">/kill</code>; cross-replica propagation uses PostgreSQL <code class="font-mono text-zinc-400">LISTEN/NOTIFY</code> backed by a 2s overlap delta poll.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Architectural Topology -->
+    <section id="architecture" class="border-b border-white/[0.08]">
+      <div class="max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">02 / Split-Plane Architecture</div>
+            <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
+              Two isolated listeners. Zero raw STS keys on the agent.
+            </h2>
+          </div>
+          <div class="inline-flex p-1 rounded-md border border-white/[0.08] bg-[#111114] text-xs font-mono">
+            <button data-mode="normal" class="arch-tab px-3 py-1.5 rounded bg-white text-zinc-950 font-medium transition-colors">Proxy Flow</button>
+            <button data-mode="blocked" class="arch-tab px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-colors">Cred-Mint Blocked</button>
+            <button data-mode="kill" class="arch-tab px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-colors">&lt;10ms /kill</button>
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-white/[0.08] bg-[#111114] p-5 sm:p-6">
+          <div class="overflow-x-auto">
+            <svg id="arch-svg" viewBox="0 0 880 260" class="w-full min-w-[680px] h-auto" xmlns="http://www.w3.org/2000/svg">
               <defs>
-                <marker id="arr-cyan" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#38BDF8"/></marker>
-                <marker id="arr-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#10B981"/></marker>
-                <marker id="arr-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#F59E0B"/></marker>
-                <marker id="arr-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#EF4444"/></marker>
+                <marker id="m-zinc" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#71717A"/>
+                </marker>
+                <marker id="m-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#10B981"/>
+                </marker>
+                <marker id="m-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                  <path d="M0,0 L6,3 L0,6 Z" fill="#EF4444"/>
+                </marker>
               </defs>
 
-              <!-- Node 1: GitHub Actions -->
-              <rect x="14" y="22" width="150" height="72" rx="8" fill="#0B1120" stroke="#38BDF8" stroke-width="1.5"/>
-              <text x="26" y="44" fill="#38BDF8" font-size="11" font-weight="bold">GITHUB ACTIONS</text>
-              <text x="26" y="62" fill="#CBD5E1" font-size="10">OIDC JWT (custom aud)</text>
-              <text x="26" y="78" fill="#64748B" font-size="10">task_name + params</text>
+              <!-- Node 1: Agent / CI -->
+              <rect x="16" y="28" width="184" height="84" rx="6" fill="#09090B" stroke="#27272A" stroke-width="1.25"/>
+              <text x="32" y="54" fill="#FAFAFA" font-family="JetBrains Mono" font-size="11" font-weight="600">AGENT / GITHUB CI</text>
+              <text x="32" y="74" fill="#A1A1AA" font-family="JetBrains Mono" font-size="10">OIDC JWT (RS256)</text>
+              <text x="32" y="92" fill="#71717A" font-family="JetBrains Mono" font-size="10">Holds ephemeral sgp_ token</text>
 
-              <!-- Node 2: SessionGate Broker -->
-              <rect id="svg-broker" x="235" y="14" width="175" height="90" rx="8" fill="#0B1120" stroke="#10B981" stroke-width="1.75"/>
-              <text x="248" y="36" fill="#34D399" font-size="11" font-weight="bold">SESSIONGATE :8443</text>
-              <text x="248" y="54" fill="#E2E8F0" font-size="10">1. RS256 + (iss, jti)</text>
-              <text x="248" y="70" fill="#E2E8F0" font-size="10">2. Regex + 2,048B check</text>
-              <text x="248" y="86" fill="#E2E8F0" font-size="10">3. AROA... drift check</text>
+              <!-- Node 2: Public Listener :8443 -->
+              <rect id="box-proxy" x="284" y="18" width="260" height="104" rx="6" fill="#09090B" stroke="#3F3F46" stroke-width="1.25"/>
+              <text x="300" y="42" fill="#10B981" font-family="JetBrains Mono" font-size="11" font-weight="600">PUBLIC :8443 (VPC ALB)</text>
+              <text x="300" y="62" fill="#E4E4E7" font-family="JetBrains Mono" font-size="10">1. OIDC RS256 + JTI replay lock</text>
+              <text x="300" y="79" fill="#E4E4E7" font-family="JetBrains Mono" font-size="10">2. SigV4 re-sign + max_cost_units</text>
+              <text x="300" y="96" fill="#A1A1AA" font-family="JetBrains Mono" font-size="10">3. Blocks sts/iam/secrets &amp; ?policy</text>
+              <text x="300" y="112" fill="#71717A" font-family="JetBrains Mono" font-size="9.5">STS keys held in RAM only · zeroized on kill</text>
 
-              <!-- Node 3: AWS STS / IAM -->
-              <rect id="svg-aws" x="476" y="22" width="150" height="72" rx="8" fill="#0B1120" stroke="#10B981" stroke-width="1.5"/>
-              <text x="488" y="44" fill="#34D399" font-size="11" font-weight="bold">AWS STS &amp; IAM</text>
-              <text x="488" y="62" fill="#CBD5E1" font-size="10">Ceiling ∩ SessionPolicy</text>
-              <text x="488" y="78" fill="#64748B" font-size="10">AROA...:task-&lt;nonce&gt;</text>
+              <!-- Node 3: AWS Services -->
+              <rect id="box-aws" x="628" y="28" width="236" height="84" rx="6" fill="#09090B" stroke="#27272A" stroke-width="1.25"/>
+              <text x="644" y="54" fill="#FAFAFA" font-family="JetBrains Mono" font-size="11" font-weight="600">AWS DATA PLANE</text>
+              <text x="644" y="74" fill="#A1A1AA" font-family="JetBrains Mono" font-size="10">S3 (UNSIGNED-PAYLOAD stream)</text>
+              <text x="644" y="92" fill="#71717A" font-family="JetBrains Mono" font-size="10">EC2 · CloudWatch · Logs · Trail</text>
 
               <!-- Node 4: RDS Postgres -->
-              <rect x="130" y="190" width="185" height="78" rx="8" fill="#0B1120" stroke="#F59E0B" stroke-width="1.5"/>
-              <text x="144" y="213" fill="#FBBF24" font-size="11" font-weight="bold">RDS POSTGRES</text>
-              <text x="144" y="231" fill="#CBD5E1" font-size="10">PENDING -> GRANTED / KILLED</text>
-              <text x="144" y="248" fill="#64748B" font-size="10">audit_log: INSERT-only triggers</text>
+              <rect x="176" y="168" width="244" height="74" rx="6" fill="#09090B" stroke="#27272A" stroke-width="1.25"/>
+              <text x="192" y="192" fill="#FAFAFA" font-family="JetBrains Mono" font-size="11" font-weight="600">RDS POSTGRESQL</text>
+              <text x="192" y="210" fill="#A1A1AA" font-family="JetBrains Mono" font-size="10">INSERT-only audit_log triggers</text>
+              <text x="192" y="227" fill="#71717A" font-family="JetBrains Mono" font-size="10">LISTEN session_killed + 2s overlap</text>
 
-              <!-- Node 5: Private SSM /kill -->
-              <rect id="svg-kill" x="375" y="190" width="205" height="78" rx="8" fill="#0B1120" stroke="#EF4444" stroke-width="1.5"/>
-              <text x="389" y="213" fill="#F87171" font-size="11" font-weight="bold">PRIVATE :9090 (SSM)</text>
-              <text x="389" y="231" fill="#CBD5E1" font-size="10">POST /kill + ConstantTime Auth</text>
-              <text x="389" y="248" fill="#64748B" font-size="10">PutRolePolicy deny-&lt;nonce&gt;</text>
+              <!-- Node 5: Private :9090 -->
+              <rect id="box-private" x="480" y="168" width="256" height="74" rx="6" fill="#09090B" stroke="#27272A" stroke-width="1.25"/>
+              <text x="496" y="192" fill="#FAFAFA" font-family="JetBrains Mono" font-size="11" font-weight="600">PRIVATE :9090 (SSM ONLY)</text>
+              <text x="496" y="210" fill="#A1A1AA" font-family="JetBrains Mono" font-size="10">POST /kill · GET /sessions · /audit</text>
+              <text x="496" y="227" fill="#71717A" font-family="JetBrains Mono" font-size="10">Not reachable from public internet</text>
 
-              <!-- Wires -->
-              <!-- Wire 1: GHA -> Broker -->
-              <path id="wire-oidc" d="M 164 58 L 228 58" fill="none" stroke="#38BDF8" stroke-width="2" class="wire-flow" marker-end="url(#arr-cyan)"/>
-              <text x="174" y="49" fill="#38BDF8" font-size="9">OIDC JWT</text>
-
-              <!-- Wire 2: Broker -> AWS STS -->
-              <path id="wire-sts" d="M 410 58 L 469 58" fill="none" stroke="#10B981" stroke-width="2" class="wire-flow" marker-end="url(#arr-green)"/>
-              <text id="lbl-sts" x="414" y="49" fill="#34D399" font-size="9">AssumeRole</text>
-
-              <!-- Wire 3: Broker -> Postgres -->
-              <path id="wire-db" d="M 290 104 L 235 184" fill="none" stroke="#F59E0B" stroke-width="2" class="wire-flow" marker-end="url(#arr-amber)"/>
-              <text x="200" y="148" fill="#FBBF24" font-size="9">2-Phase + Audit</text>
-
-              <!-- Wire 4: SSM Kill -> AWS IAM -->
-              <path id="wire-kill" d="M 520 190 L 548 101" fill="none" stroke="#EF4444" stroke-width="2" class="wire-flow" opacity="0.35" marker-end="url(#arr-red)"/>
-              <text id="lbl-kill" x="546" y="152" fill="#F87171" font-size="9" opacity="0.55">&lt;10ms Proxy / IAM Deny</text>
-
-              <!-- Animated Moving Packet Dot -->
-              <circle id="packet-a" r="4.5" fill="#38BDF8">
-                <animateMotion id="anim-a" dur="2.1s" repeatCount="indefinite" path="M 164 58 L 235 58 L 410 58 L 476 58"/>
-              </circle>
-              <circle id="packet-b" r="4" fill="#F59E0B">
-                <animateMotion dur="2.1s" repeatCount="indefinite" path="M 290 104 L 235 190"/>
-              </circle>
-              <circle id="packet-c" r="4.5" fill="#EF4444" opacity="0">
-                <animateMotion dur="1.3s" repeatCount="indefinite" path="M 520 190 L 548 94"/>
-              </circle>
+              <!-- Connections -->
+              <line id="w-agent-proxy" x1="200" y1="70" x2="280" y2="70" stroke="#10B981" stroke-width="1.75" class="signal-path" marker-end="url(#m-green)"/>
+              <line id="w-proxy-aws" x1="544" y1="70" x2="624" y2="70" stroke="#10B981" stroke-width="1.75" class="signal-path" marker-end="url(#m-green)"/>
+              <line id="w-proxy-db" x1="350" y1="122" x2="310" y2="164" stroke="#52525B" stroke-width="1.25" marker-end="url(#m-zinc)"/>
+              <line id="w-kill-db" x1="480" y1="205" x2="424" y2="205" stroke="#52525B" stroke-width="1.25" marker-end="url(#m-zinc)"/>
+              <line id="w-kill-proxy" x1="550" y1="168" x2="470" y2="124" stroke="#52525B" stroke-width="1.25" marker-end="url(#m-zinc)"/>
             </svg>
           </div>
-
-          <div id="topo-caption" class="rounded bg-[#070B12] border border-[#1E293B] px-3 py-2 text-[#CBD5E1] flex items-center justify-between gap-2">
-            <span><strong class="text-[#34D399]">VEND PATH:</strong> JWT verified &rarr; PENDING written &rarr; STS AssumeRole &rarr; AROA... validated &rarr; GRANTED.</span>
-            <span class="text-[#64748B] shrink-0">0.4ms local check</span>
+          <div id="arch-caption" class="mt-4 pt-3.5 border-t border-white/[0.06] text-xs font-mono text-zinc-400">
+            [PROXY FLOW] Agent authenticates with ephemeral sgp_ token → Broker checks RAM kill-set &amp; max_cost_units → Re-signs outbound AWS request with server-side STS keys.
           </div>
         </div>
       </div>
     </section>
 
-    <!-- INTERACTIVE SECURITY WORKBENCH -->
-    <section id="workbench" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-6 border-b border-[#1E293B]">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div class="space-y-1.5">
-          <div class="text-xs font-mono text-[#34D399]">01 / INTERACTIVE CONTROL-PLANE WORKBENCH</div>
-          <h2 class="text-2xl sm:text-3xl font-semibold text-white">Inspect every gate before a credential leaves AWS.</h2>
+    <!-- Section 3: Hardened Security Controls -->
+    <section id="controls" class="border-b border-white/[0.08]">
+      <div class="max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20">
+        <div class="max-w-2xl mb-10">
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">03 / Hardened Controls</div>
+          <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
+            Engineered to close real-world bypass vectors.
+          </h2>
         </div>
 
-        <div class="flex flex-wrap gap-1.5 text-xs font-mono bg-[#0B1120] p-1 rounded-lg border border-[#1E293B] shrink-0">
-          <button data-wb="token" class="wb-tab px-3 py-1.5 rounded bg-[#10B981] text-[#042F2E] font-semibold">Token Gate</button>
-          <button data-wb="linter" class="wb-tab px-3 py-1.5 rounded text-[#94A3B8] hover:text-white">PR Blast-Radius Linter</button>
-          <button data-wb="cli" class="wb-tab px-3 py-1.5 rounded text-[#94A3B8] hover:text-white">CLI &amp; Deployment</button>
-          <button data-wb="live" class="wb-tab px-3 py-1.5 rounded text-[#94A3B8] hover:text-white flex items-center gap-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-[#38BDF8]"></span>
-            Live Postgres (:9090)
-          </button>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">CONTROL 01</div>
+            <h3 class="text-sm font-semibold text-white">Credential-Minting Blocked</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Removes <code class="font-mono text-zinc-300">sts</code> and <code class="font-mono text-zinc-300">iam</code> from the proxy allowlist and denies <code class="font-mono text-zinc-300">sts:AssumeRole</code>, <code class="font-mono text-zinc-300">ecr:GetAuthorizationToken</code>, <code class="font-mono text-zinc-300">secretsmanager:GetSecretValue</code>, and <code class="font-mono text-zinc-300">ssm:GetParameter*</code> in both the proxy and linter.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">CONTROL 02</div>
+            <h3 class="text-sm font-semibold text-white">S3 Streaming &amp; Subresource Guard</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Streams S3 <code class="font-mono text-zinc-300">PUT</code> bodies over HTTPS via <code class="font-mono text-zinc-300">UNSIGNED-PAYLOAD</code> with zero RAM buffering, rejects <code class="font-mono text-zinc-300">aws-chunked</code> client signatures cleanly, and blocks <code class="font-mono text-zinc-300">?policy</code> / <code class="font-mono text-zinc-300">?acl</code> disguise requests.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">CONTROL 03</div>
+            <h3 class="text-sm font-semibold text-white">Weighted Cost-Unit Budgets</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Enforces <code class="font-mono text-zinc-300">max_cost_units</code> per session: reads cost 1 unit, standard writes cost 5, provisioning/Bedrock calls cost 500, and unknown actions fail high at 100 units.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">CONTROL 04</div>
+            <h3 class="text-sm font-semibold text-white">Alert-Only Tripwires by Default</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Consecutive-403 probing and burst-velocity windows log anomalies without causing CI false-positive self-kills, with opt-in <code class="font-mono text-zinc-300">tripwire_auto_kill</code> and 5-minute RAM expiry sweeps.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">CONTROL 05</div>
+            <h3 class="text-sm font-semibold text-white">Fail-Closed Startup Linting</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Embeds <code class="font-mono text-zinc-300">sessiongate-lint</code> directly into broker boot using Go <code class="font-mono text-zinc-300">os.OpenRoot</code> confinement and SHA-256 digests. Refuses to start if any <code class="font-mono text-zinc-300">CRITICAL</code> rule fails.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">CONTROL 06</div>
+            <h3 class="text-sm font-semibold text-white">Startup-Safe HA KillSync</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Subscribes to PostgreSQL <code class="font-mono text-zinc-300">LISTEN session_killed</code> before loading the initial snapshot (fail-closed until ready) and runs a 2s delta poll with 5s MVCC lookback overlap.
+            </p>
+          </div>
         </div>
       </div>
+    </section>
 
-      <!-- TAB A: TOKEN GATE WITH SEQUENTIAL SCAN ANIMATION -->
-      <div id="wb-token" class="wb-panel rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 sm:p-5 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#1E293B]">
-          <div class="flex flex-wrap gap-2 text-xs font-mono">
-            <button data-sim="valid" class="sim-btn px-3 py-1.5 rounded bg-[#38BDF8] text-[#082F49] font-semibold">Valid S3 Triage</button>
-            <button data-sim="wildcard" class="sim-btn px-3 py-1.5 rounded border border-[#1E293B] text-[#CBD5E1] hover:bg-[#0F172A]">Wildcard `*`</button>
-            <button data-sim="traversal" class="sim-btn px-3 py-1.5 rounded border border-[#1E293B] text-[#CBD5E1] hover:bg-[#0F172A]">Traversal `../`</button>
-            <button data-sim="replay" class="sim-btn px-3 py-1.5 rounded border border-[#1E293B] text-[#CBD5E1] hover:bg-[#0F172A]">Replayed `jti`</button>
-            <button data-sim="drift" class="sim-btn px-3 py-1.5 rounded border border-[#1E293B] text-[#CBD5E1] hover:bg-[#0F172A]">AROA Drift</button>
-            <button data-sim="race" class="sim-btn px-3 py-1.5 rounded border border-[#1E293B] text-[#CBD5E1] hover:bg-[#0F172A]">In-Flight `/kill` Race</button>
+    <!-- Section 4: Interactive Control Console (Simulation + Live Broker) -->
+    <section id="console" class="border-b border-white/[0.08]">
+      <div class="max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">04 / Interactive Control Plane</div>
+            <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">
+              Session &amp; Audit Console
+            </h2>
           </div>
-          <div class="flex items-center gap-2 font-mono text-xs">
-            <span id="sim-timer" class="text-[#64748B]">0.0ms</span>
-            <span id="sim-badge" class="px-2.5 py-1 rounded border"></span>
+          <div class="inline-flex p-1 rounded-md border border-white/[0.08] bg-[#111114] text-xs font-mono">
+            <button id="tab-sim" class="px-3 py-1.5 rounded bg-white text-zinc-950 font-medium">Sandbox Simulator</button>
+            <button id="tab-live" class="px-3 py-1.5 rounded text-zinc-400 hover:text-white">Live Local Broker (:9090)</button>
           </div>
         </div>
 
-        <!-- Animated Progress Rail + 6 Gates -->
-        <div class="space-y-2">
-          <div class="w-full h-1 rounded-full bg-[#070B12] overflow-hidden">
-            <div id="sim-progress" class="h-full bg-[#38BDF8] transition-all duration-200" style="width: 0%"></div>
+        <!-- Panel A: Sandbox Simulator -->
+        <div id="panel-sim" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-5 rounded-lg border border-white/[0.08] bg-[#111114] p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <span class="text-xs font-mono uppercase tracking-wider text-zinc-400">Simulate Agent Action</span>
+              <span class="text-[11px] font-mono text-zinc-500">In-Browser Demo</span>
+            </div>
+
+            <div class="space-y-3 text-xs">
+              <div>
+                <label class="block text-zinc-400 mb-1 font-mono">Template</label>
+                <select id="sim-template" class="w-full px-3 py-2 rounded-md bg-[#09090B] border border-white/10 text-zinc-200 font-mono focus:outline-none focus:border-white/30">
+                  <option value="s3-log-triage-readonly">s3-log-triage-readonly (s3:GetObject · 1 unit)</option>
+                  <option value="ec2-incident-readonly">ec2-incident-readonly (ec2:DescribeInstances · 1 unit)</option>
+                  <option value="cloudwatch-logs-debugger">cloudwatch-logs-debugger (logs:FilterLogEvents · 1 unit)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-zinc-400 mb-1 font-mono">Scenario</label>
+                <select id="sim-scenario" class="w-full px-3 py-2 rounded-md bg-[#09090B] border border-white/10 text-zinc-200 font-mono focus:outline-none focus:border-white/30">
+                  <option value="valid">Valid Scoped Request (200 OK)</option>
+                  <option value="cred_mint">Hostile: sts:AssumeRole Credential Minting (403 Denied)</option>
+                  <option value="subresource">Hostile: PUT /bucket?policy S3 Subresource (403 Denied)</option>
+                  <option value="budget">Runaway: Exceeds max_cost_units Budget (429 Throttled)</option>
+                </select>
+              </div>
+              <button id="sim-run" class="w-full py-2.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">
+                Execute Simulated Request
+              </button>
+            </div>
+
+            <div class="pt-3 border-t border-white/[0.08] font-mono text-[11px] text-zinc-400 space-y-1">
+              <div class="text-zinc-500">Last Proxy Decision:</div>
+              <pre id="sim-output" class="p-3 rounded bg-[#09090B] border border-white/[0.06] text-zinc-300 overflow-x-auto">{ "status": "ready", "mode": "sigv4_proxy_v2" }</pre>
+            </div>
           </div>
-          <div id="sim-gates" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs font-mono"></div>
+
+          <div class="lg:col-span-7 rounded-lg border border-white/[0.08] bg-[#111114] p-5 flex flex-col">
+            <div class="flex items-center justify-between border-b border-white/[0.08] pb-3 mb-3">
+              <span class="text-xs font-mono uppercase tracking-wider text-zinc-400">Active Sessions &amp; Immutable Audit Ledger</span>
+              <span id="sim-count" class="text-xs font-mono text-zinc-500">1 active session</span>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left font-mono text-xs border-collapse">
+                <thead>
+                  <tr class="border-b border-white/[0.08] text-zinc-500">
+                    <th class="py-2 pr-3 font-medium">Session</th>
+                    <th class="py-2 pr-3 font-medium">Template</th>
+                    <th class="py-2 pr-3 font-medium">Status</th>
+                    <th class="py-2 pr-3 font-medium">Units</th>
+                    <th class="py-2 text-right font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-sessions" class="divide-y divide-white/[0.06]"></tbody>
+              </table>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-white/[0.08]">
+              <div class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 mb-2">Append-Only Audit Trail</div>
+              <div id="sim-audit" class="space-y-1.5 font-mono text-[11px] max-h-40 overflow-y-auto"></div>
+            </div>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-          <div class="space-y-1.5 min-w-0">
-            <div class="font-mono text-[#94A3B8]">REQUEST &rarr; 0.0.0.0:8443/token</div>
-            <pre id="sim-req" class="font-mono p-3.5 rounded-lg bg-[#070B12] border border-[#1E293B] overflow-x-auto leading-relaxed"></pre>
+        <!-- Panel B: Live Broker Connection (:9090) -->
+        <div id="panel-live" class="hidden rounded-lg border border-white/[0.08] bg-[#111114] p-5 space-y-5">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end text-xs font-mono">
+            <div class="md:col-span-4">
+              <label class="block text-zinc-400 mb-1">Private Broker URL (Localhost / SSM)</label>
+              <input id="live-base" type="text" value="http://127.0.0.1:9090" class="w-full px-3 py-2 rounded-md bg-[#09090B] border border-white/10 text-zinc-200 focus:outline-none focus:border-white/30" />
+            </div>
+            <div class="md:col-span-4">
+              <label class="block text-zinc-400 mb-1">Admin Bearer Token</label>
+              <input id="live-token" type="password" placeholder="ADMIN_STATIC_TOKEN" class="w-full px-3 py-2 rounded-md bg-[#09090B] border border-white/10 text-zinc-200 focus:outline-none focus:border-white/30" />
+            </div>
+            <div class="md:col-span-4 flex gap-2">
+              <button id="live-connect" class="flex-1 py-2 px-3 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">Sync Now</button>
+              <button id="live-poll" class="py-2 px-3 rounded-md border border-white/10 text-zinc-300 hover:text-white transition-colors">Poll: OFF</button>
+            </div>
           </div>
-          <div class="space-y-1.5 min-w-0">
-            <div class="font-mono text-[#94A3B8]">BROKER DECISION &amp; STS PAYLOAD</div>
-            <pre id="sim-res" class="font-mono p-3.5 rounded-lg bg-[#070B12] border border-[#1E293B] overflow-x-auto leading-relaxed"></pre>
-          </div>
-        </div>
 
-        <div class="space-y-2 pt-2 border-t border-[#1E293B]">
-          <div class="flex items-center justify-between text-xs font-mono">
-            <span class="text-[#FBBF24]">IMMUTABLE POSTGRES audit_log (INSERT/SELECT ONLY)</span>
-            <button id="clear-audit" class="text-[#94A3B8] hover:text-white underline">Reset log</button>
+          <div id="live-status" class="text-xs font-mono text-zinc-400">
+            Enter your localhost/SSM private endpoint and bearer token to inspect live PostgreSQL sessions and trigger real &lt;10ms /kill revocations.
           </div>
-          <div class="overflow-x-auto rounded-lg border border-[#1E293B] bg-[#070B12]">
-            <table class="w-full text-xs text-left border-collapse font-mono">
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left font-mono text-xs border-collapse">
               <thead>
-                <tr class="border-b border-[#1E293B] text-[#94A3B8]">
-                  <th class="py-2 px-3">Event</th>
-                  <th class="py-2 px-3">Session ID</th>
-                  <th class="py-2 px-3">Source IP</th>
-                  <th class="py-2 px-3">Actor</th>
-                  <th class="py-2 px-3">Details</th>
+                <tr class="border-b border-white/[0.08] text-zinc-500">
+                  <th class="py-2 pr-3 font-medium">Role Session</th>
+                  <th class="py-2 pr-3 font-medium">Template</th>
+                  <th class="py-2 pr-3 font-medium">Status</th>
+                  <th class="py-2 pr-3 font-medium">OIDC Subject</th>
+                  <th class="py-2 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody id="audit-tbody" class="divide-y divide-[#1E293B]"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- TAB B: BLAST-RADIUS LINTER WITH ANIMATED 2,048B POLICY CAP GAUGE -->
-      <div id="wb-linter" class="wb-panel hidden rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 sm:p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E293B]">
-          <div class="text-xs text-[#94A3B8]">
-            Runs statically on template PRs (<code class="font-mono text-white">cmd/lint-templates</code>) before any workflow can touch AWS.
-          </div>
-          <div class="flex gap-2 text-xs font-mono">
-            <button data-lint="clean" class="lint-btn px-3 py-1.5 rounded bg-[#10B981] text-[#042F2E] font-semibold">Repo Templates (PASS)</button>
-            <button data-lint="hostile" class="lint-btn px-3 py-1.5 rounded border border-[#1E293B] text-[#CBD5E1]">Wildcard PR (BLOCKED)</button>
-          </div>
-        </div>
-
-        <!-- Animated Policy Cap Gauge -->
-        <div class="rounded-lg bg-[#070B12] border border-[#1E293B] p-3.5 space-y-2 text-xs font-mono">
-          <div class="flex items-center justify-between">
-            <span class="text-[#94A3B8]">WORST-CASE STS SESSION POLICY SIZE (AWS CAP: 2,048 BYTES)</span>
-            <span id="lint-bytes-label" class="font-semibold text-[#34D399]">345 / 2,048 B</span>
-          </div>
-          <div class="w-full h-2.5 rounded-full bg-[#0F172A] overflow-hidden border border-[#1E293B]">
-            <div id="lint-bytes-bar" class="h-full bg-[#10B981] transition-all duration-500" style="width: 17%"></div>
-          </div>
-        </div>
-
-        <div id="lint-output" class="rounded-lg bg-[#070B12] border border-[#1E293B] p-4 text-xs font-mono overflow-x-auto"></div>
-      </div>
-
-      <!-- TAB C: CLI & DEPLOYMENT -->
-      <div id="wb-cli" class="wb-panel hidden rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 sm:p-5 space-y-4">
-        <div class="flex gap-2 overflow-x-auto whitespace-nowrap text-xs font-mono pb-2 border-b border-[#1E293B]">
-          <button data-code="gha" class="code-tab px-3 py-1.5 rounded bg-[#38BDF8] text-[#082F49] font-semibold">GitHub Actions</button>
-          <button data-code="kill" class="code-tab px-3 py-1.5 rounded text-[#94A3B8] hover:text-white">SSM POST /kill</button>
-          <button data-code="terraform" class="code-tab px-3 py-1.5 rounded text-[#94A3B8] hover:text-white">Terraform Stack</button>
-          <button data-code="sql" class="code-tab px-3 py-1.5 rounded text-[#94A3B8] hover:text-white">Forensic SQL</button>
-        </div>
-        <div class="relative rounded-lg bg-[#070B12] border border-[#1E293B] p-4">
-          <button id="copy-code" class="absolute right-3 top-3 px-2.5 py-1 rounded text-xs font-mono bg-[#1E293B] text-white hover:bg-[#334155]">Copy</button>
-          <pre id="code-block" class="text-xs font-mono text-[#E2E8F0] overflow-x-auto leading-relaxed pr-16"></pre>
-        </div>
-      </div>
-
-      <!-- TAB D: LIVE POSTGRES CONTROL PLANE (:9090) -->
-      <div id="wb-live" class="wb-panel hidden rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 sm:p-5 space-y-5">
-        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pb-4 border-b border-[#1E293B]">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 text-xs font-mono">
-            <label class="space-y-1 block">
-              <span class="text-[#94A3B8]">PRIVATE LISTENER URL (:9090)</span>
-              <input id="live-base-url" type="text" class="w-full px-3 py-2 rounded bg-[#070B12] border border-[#1E293B] text-white focus:outline-none focus:border-[#38BDF8]" placeholder="http://127.0.0.1:9090" />
-            </label>
-            <label class="space-y-1 block">
-              <span class="text-[#94A3B8]">ADMIN_STATIC_TOKEN (BEARER AUTH)</span>
-              <input id="live-admin-token" type="password" class="w-full px-3 py-2 rounded bg-[#070B12] border border-[#1E293B] text-white focus:outline-none focus:border-[#38BDF8]" placeholder="Enter ADMIN_STATIC_TOKEN" />
-            </label>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-xs font-mono shrink-0">
-            <button id="live-connect-btn" class="px-3.5 py-2 rounded bg-[#10B981] text-[#042F2E] font-semibold hover:bg-[#34D399]">Fetch Postgres State</button>
-            <button id="live-poll-btn" class="px-3 py-2 rounded border border-[#1E293B] bg-[#070B12] text-[#CBD5E1] hover:bg-[#0F172A]">Auto-poll: OFF</button>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between text-xs font-mono">
-          <span id="live-status-msg" class="text-[#94A3B8]">Enter ADMIN_STATIC_TOKEN (same-origin on http://127.0.0.1:9090/) and click Fetch Postgres State.</span>
-          <span id="live-last-sync" class="text-[#64748B]"></span>
-        </div>
-
-        <div class="space-y-2">
-          <div class="text-xs font-mono text-[#38BDF8]">LIVE POSTGRES sessions TABLE (NEWEST FIRST)</div>
-          <div class="overflow-x-auto rounded-lg border border-[#1E293B] bg-[#070B12]">
-            <table class="w-full text-xs text-left border-collapse font-mono">
-              <thead>
-                <tr class="border-b border-[#1E293B] text-[#94A3B8]">
-                  <th class="py-2 px-3">Role Session</th>
-                  <th class="py-2 px-3">Template</th>
-                  <th class="py-2 px-3">Status</th>
-                  <th class="py-2 px-3">OIDC Sub</th>
-                  <th class="py-2 px-3">Created</th>
-                  <th class="py-2 px-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody id="live-sessions-tbody" class="divide-y divide-[#1E293B]">
-                <tr><td colspan="6" class="py-3 px-3 text-[#64748B]">No live sessions loaded yet.</td></tr>
+              <tbody id="live-sessions" class="divide-y divide-white/[0.06]">
+                <tr><td colspan="5" class="py-4 text-zinc-500">Not connected.</td></tr>
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div class="space-y-2 pt-2 border-t border-[#1E293B]">
-          <div class="text-xs font-mono text-[#FBBF24]">LIVE POSTGRES audit_log LEDGER (APPEND-ONLY)</div>
-          <div class="overflow-x-auto rounded-lg border border-[#1E293B] bg-[#070B12]">
-            <table class="w-full text-xs text-left border-collapse font-mono">
-              <thead>
-                <tr class="border-b border-[#1E293B] text-[#94A3B8]">
-                  <th class="py-2 px-3">Event</th>
-                  <th class="py-2 px-3">Actor</th>
-                  <th class="py-2 px-3">Source IP</th>
-                  <th class="py-2 px-3">Session ID</th>
-                  <th class="py-2 px-3">Timestamp</th>
-                </tr>
-              </thead>
-              <tbody id="live-audit-tbody" class="divide-y divide-[#1E293B]">
-                <tr><td colspan="5" class="py-3 px-3 text-[#64748B]">No live audit events loaded yet.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- KILL TELEMETRY & AWS IAM EDGE PROPAGATION MATRIX -->
-    <section id="kill-telemetry" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-6 border-b border-[#1E293B]">
-      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div class="space-y-1.5 max-w-2xl">
-          <div class="text-xs font-mono text-[#F87171]">02 / SURGICAL KILL SWITCH &amp; IAM EDGE PROPAGATION</div>
-          <h2 class="text-2xl sm:text-3xl font-semibold text-white">Sever a rogue loop without breaking sibling jobs.</h2>
-          <p class="text-sm text-[#94A3B8]">
-            Simulate 1-second S3 polling across two concurrent workflows sharing the same Ceiling Role. Trigger <code class="font-mono text-white">POST /kill</code> and watch AWS IAM edge caches converge over the 2–5s propagation window.
-          </p>
-        </div>
-
-        <div class="flex flex-wrap gap-2 text-xs font-mono shrink-0">
-          <button id="btn-kill-demo" class="px-3.5 py-2 rounded bg-[#EF4444] text-white font-semibold hover:bg-[#DC2626] transition-colors">
-            POST /kill Session A
-          </button>
-          <button id="btn-sweep-demo" class="px-3.5 py-2 rounded border border-[#1E293B] bg-[#0B1120] text-[#CBD5E1] hover:bg-[#0F172A]">
-            Run Sweeper (+60s)
-          </button>
-          <button id="btn-reset-kill" class="px-3 py-2 text-[#94A3B8] hover:text-white">Reset</button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="space-y-3 text-xs font-mono">
-          <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-white font-semibold">Agent A · task-9f8a2c</span>
-              <span id="sess-a-badge" class="px-2 py-0.5 rounded bg-[#10B981]/15 text-[#34D399]">GRANTED</span>
-            </div>
-            <div class="text-[#94A3B8]">s3-audit-readonly · prod-telemetry-bucket</div>
-            <div id="sess-a-policy" class="text-[#94A3B8] pt-2 border-t border-[#1E293B]">Inline deny: none</div>
-          </div>
-
-          <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-white font-semibold">Agent B · task-4c11e0</span>
-              <span class="px-2 py-0.5 rounded bg-[#10B981]/15 text-[#34D399]">GRANTED</span>
-            </div>
-            <div class="text-[#94A3B8]">Sibling CI job on identical Ceiling Role</div>
-            <div class="text-[#34D399] pt-2 border-t border-[#1E293B]">Zero collateral impact (aws:userid isolated)</div>
-          </div>
-
-          <!-- Animated Cutoff Stopwatch + Edge Cache Propagation Matrix -->
-          <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-[#94A3B8]">AWS IAM EDGE NODES</span>
-              <span id="metric-cutoff" class="text-white font-semibold">0.00s</span>
-            </div>
-            <div id="edge-nodes" class="grid grid-cols-4 gap-1.5 text-[11px]"></div>
-            <div class="flex items-center justify-between pt-1 border-t border-[#1E293B]">
-              <span class="text-[#94A3B8]">Resurrections</span>
-              <span class="text-[#34D399] font-semibold">0 events</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-2 rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono pb-2 border-b border-[#1E293B]">
-            <span class="text-white">1s S3 Polling Stream (aws s3api head-object)</span>
-            <span id="poll-status-text" class="text-[#94A3B8]">Polling active...</span>
-          </div>
-          <div id="poll-bars" class="grid grid-cols-5 sm:grid-cols-10 gap-2"></div>
-          <pre id="poll-log" class="text-xs font-mono p-3 rounded-lg bg-[#070B12] border border-[#1E293B] max-h-52 overflow-y-auto leading-relaxed text-[#CBD5E1]"></pre>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECURITY BOUNDARIES & ROADMAP -->
-    <section id="limits" class="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-6">
-      <div class="space-y-1.5">
-        <div class="text-xs font-mono text-[#38BDF8]">03 / HONEST CONSTRAINTS &amp; ROADMAP</div>
-        <h2 class="text-2xl sm:text-3xl font-semibold text-white">Engineering candor before you connect AWS.</h2>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-        <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-2">
-          <div class="font-mono text-[#FBBF24]">AWS Cache vs Proxy</div>
-          <div class="font-semibold text-white text-sm">&lt;10ms Proxy / ~239s S3</div>
-          <p class="text-[#94A3B8] leading-relaxed">Live <code class="font-mono text-white">eu-north-1</code> benchmark showed AWS S3 caches warm STS creds for ~239s after <code class="font-mono text-white">PutRolePolicy</code>. Proxy mode cuts off in &lt;10ms.</p>
-        </div>
-        <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-2">
-          <div class="font-mono text-[#38BDF8]">AWS Size Caps</div>
-          <div class="font-semibold text-white text-sm">2,048B / 10,240B</div>
-          <p class="text-[#94A3B8] leading-relaxed">STS caps session policies at 2,048B (enforced by linter). Ceiling Role holds ~40–50 concurrent denies before sweeper reclaims them.</p>
-        </div>
-        <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-2">
-          <div class="font-mono text-[#34D399]">Tier 1 + Tier 2 Shipped</div>
-          <div class="font-semibold text-white text-sm">OIDC + SigV4 Proxy V2</div>
-          <p class="text-[#94A3B8] leading-relaxed">Ships OIDC broker, `/kill`, sweeper, PR linter, and `/aws-proxy/s3` (`max_requests` cap + instant kill); multi-service proxy comes next.</p>
-        </div>
-        <div class="rounded-xl bg-[#0B1120] border border-[#1E293B] p-4 space-y-2">
-          <div class="font-mono text-[#F87171]">Review Status</div>
-          <div class="font-semibold text-white text-sm">Live-AWS Tested</div>
-          <p class="text-[#94A3B8] leading-relaxed">Verified across 11 Go test suites + live Postgres triggers + `eu-north-1` AWS STS/IAM/S3; awaiting external white-box audit.</p>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="border-t border-[#1E293B] bg-[#05080F] py-7 px-4 sm:px-6 text-xs text-[#64748B]">
-    <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 font-mono">
-      <div>SessionGate · Zero-Trust Execution Control Plane for AI Agents</div>
-      <div class="flex flex-wrap gap-4">
-        <span>cmd/governor</span>
-        <span>cmd/lint-templates</span>
-        <span>cmd/probe</span>
-        <span>docs/security-model-and-limitations.md</span>
+  <!-- Footer -->
+  <footer class="bg-[#09090B]">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
+      <div>
+        <span class="text-zinc-300 font-medium">SessionGate</span> — Zero-Trust AWS Credential Broker &amp; SigV4 Proxy
+      </div>
+      <div class="flex flex-wrap items-center gap-5 font-mono">
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
+        <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
       </div>
     </div>
   </footer>
 
   <script>
-    // 1. Hero Signal-Path Topology Animator
-    const topoModes = {
-      vend: {
-        caption: '<strong class="text-[#34D399]">VEND PATH:</strong> JWT verified &rarr; PENDING written &rarr; STS AssumeRole &rarr; AROA... validated &rarr; GRANTED.',
-        latency: '142ms STS vend',
-        wireStsColor: '#10B981',
-        wireStsOpacity: '1',
-        wireKillOpacity: '0.3',
-        packetAColor: '#38BDF8',
-        packetAPath: 'M 164 58 L 235 58 L 410 58 L 476 58',
-        packetCOpacity: '0',
-        stsLabel: 'AssumeRole'
-      },
-      block: {
-        caption: '<strong class="text-[#F87171]">HOSTILE PARAM BLOCKED:</strong> Wildcard/traversal intercepted at Gate 4 — zero STS call made, ACCESS_DENIED logged.',
-        latency: '0.4ms fail-closed',
-        wireStsColor: '#334155',
-        wireStsOpacity: '0.25',
-        wireKillOpacity: '0.2',
-        packetAColor: '#EF4444',
-        packetAPath: 'M 164 58 L 235 58 L 315 58 L 290 104 L 235 190',
-        packetCOpacity: '0',
-        stsLabel: 'Blocked'
-      },
-      kill: {
-        caption: '<strong class="text-[#F87171]">SURGICAL /KILL PULSE:</strong> Private :9090 injects deny-&lt;nonce&gt; on aws:userid — rogue session severed in ~2–5s.',
-        latency: '~3.0s IAM cutoff',
-        wireStsColor: '#10B981',
-        wireStsOpacity: '0.5',
-        wireKillOpacity: '1',
-        packetAColor: '#38BDF8',
-        packetAPath: 'M 164 58 L 235 58 L 410 58 L 476 58',
-        packetCOpacity: '1',
-        stsLabel: 'Sibling OK'
-      }
-    };
+    (function () {
+      // 1. Architecture mode switcher
+      const archCaptions = {
+        normal: "[PROXY FLOW] Agent authenticates with ephemeral sgp_ token → Broker verifies RAM kill-set & max_cost_units → Re-signs outbound AWS call with server-side STS keys.",
+        blocked: "[CRED-MINT BLOCKED] Agent attempts sts:AssumeRole or PUT /bucket?policy → Blocked at proxy (403 ErrCredentialMintingDenied / ErrS3SubresourceDenied) before AWS is called.",
+        kill: "[<10ms /KILL] Operator calls POST :9090/kill via SSM → Local RAM credentials zeroized immediately (<10ms) → Postgres NOTIFY session_killed syncs HA replicas."
+      };
+      const wAgent = document.getElementById("w-agent-proxy");
+      const wAws = document.getElementById("w-proxy-aws");
+      const wKill = document.getElementById("w-kill-proxy");
+      const wKillDb = document.getElementById("w-kill-db");
+      const archCap = document.getElementById("arch-caption");
 
-    function setTopo(mode) {
-      const m = topoModes[mode];
-      document.querySelectorAll('.topo-btn').forEach(b => {
-        const active = b.dataset.topo === mode;
-        b.classList.toggle('bg-[#38BDF8]', active && mode === 'vend');
-        b.classList.toggle('text-[#082F49]', active && mode === 'vend');
-        b.classList.toggle('bg-[#EF4444]', active && mode !== 'vend');
-        b.classList.toggle('text-white', active && mode !== 'vend');
-        b.classList.toggle('font-semibold', active);
-        b.classList.toggle('border', !active);
-        b.classList.toggle('border-[#1E293B]', !active);
-        b.classList.toggle('text-[#94A3B8]', !active);
-      });
-      document.getElementById('wire-sts').setAttribute('stroke', m.wireStsColor);
-      document.getElementById('wire-sts').setAttribute('opacity', m.wireStsOpacity);
-      document.getElementById('wire-kill').setAttribute('opacity', m.wireKillOpacity);
-      document.getElementById('lbl-kill').setAttribute('opacity', m.wireKillOpacity);
-      document.getElementById('lbl-sts').textContent = m.stsLabel;
-      document.getElementById('packet-a').setAttribute('fill', m.packetAColor);
-      document.getElementById('anim-a').setAttribute('path', m.packetAPath);
-      document.getElementById('packet-c').setAttribute('opacity', m.packetCOpacity);
-      document.getElementById('topo-caption').innerHTML =
-        `<span>${m.caption}</span><span class="text-[#64748B] shrink-0">${m.latency}</span>`;
-    }
-    document.querySelectorAll('.topo-btn').forEach(b => b.addEventListener('click', () => setTopo(b.dataset.topo)));
-    setTopo('vend');
+      document.querySelectorAll(".arch-tab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".arch-tab").forEach(b => {
+            b.className = "arch-tab px-3 py-1.5 rounded text-zinc-400 hover:text-white transition-colors";
+          });
+          btn.className = "arch-tab px-3 py-1.5 rounded bg-white text-zinc-950 font-medium transition-colors";
+          const mode = btn.dataset.mode;
+          archCap.textContent = archCaptions[mode];
 
-    // 2. Workbench Tabs
-    document.querySelectorAll('.wb-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.wb;
-        document.querySelectorAll('.wb-tab').forEach(b => {
-          const active = b.dataset.wb === target;
-          b.classList.toggle('bg-[#10B981]', active);
-          b.classList.toggle('text-[#042F2E]', active);
-          b.classList.toggle('font-semibold', active);
-          b.classList.toggle('text-[#94A3B8]', !active);
+          if (mode === "normal") {
+            wAgent.setAttribute("stroke", "#10B981"); wAgent.setAttribute("marker-end", "url(#m-green)");
+            wAws.setAttribute("stroke", "#10B981"); wAws.setAttribute("marker-end", "url(#m-green)"); wAws.style.opacity = "1";
+            wKill.setAttribute("stroke", "#52525B"); wKillDb.setAttribute("stroke", "#52525B");
+          } else if (mode === "blocked") {
+            wAgent.setAttribute("stroke", "#EF4444"); wAgent.setAttribute("marker-end", "url(#m-red)");
+            wAws.setAttribute("stroke", "#3F3F46"); wAws.setAttribute("marker-end", "url(#m-zinc)"); wAws.style.opacity = "0.25";
+            wKill.setAttribute("stroke", "#52525B"); wKillDb.setAttribute("stroke", "#52525B");
+          } else {
+            wAgent.setAttribute("stroke", "#3F3F46"); wAgent.setAttribute("marker-end", "url(#m-zinc)");
+            wAws.setAttribute("stroke", "#3F3F46"); wAws.setAttribute("marker-end", "url(#m-zinc)"); wAws.style.opacity = "0.25";
+            wKill.setAttribute("stroke", "#EF4444"); wKill.setAttribute("marker-end", "url(#m-red)");
+            wKillDb.setAttribute("stroke", "#EF4444"); wKillDb.setAttribute("marker-end", "url(#m-red)");
+          }
         });
-        document.querySelectorAll('.wb-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'wb-' + target));
       });
-    });
 
-    // 3. Token Gate Simulator with Staggered Sequential Pipeline Scan
-    const simData = {
-      valid: {
-        badge: '200 OK · GRANTED',
-        badgeCls: 'border-[#10B981]/50 text-[#34D399] bg-[#10B981]/10',
-        ms: '142.4ms',
-        gates: [['IP Limit', 'PASS'], ['RS256 & JTI', 'PASS'], ['AuthZ', 'PASS'], ['Params (345B)', 'PASS'], ['STS + AROA', 'MATCH'], ['DB Grant', 'GRANTED']],
-        req: `POST /token HTTP/1.1\nX-Forwarded-For: 198.51.100.99, 203.0.113.42\nAuthorization: Bearer <GITHUB_OIDC_RS256_JWT>\n\n{\n  "task_name": "s3-audit-readonly",\n  "requested_ttl_seconds": 600,\n  "params": {\n    "bucket_name": "prod-telemetry-bucket",\n    "object_key": "telemetry/canary.txt"\n  }\n}`,
-        res: `{\n  "session_id": "9f8a2c10-4b11-4d8e-8a91-001122334455",\n  "role_session_name": "task-9f8a2c10",\n  "status": "GRANTED",\n  "credentials": { "access_key_id": "ASIA_SCOPED_KEY", ... }\n}`,
-        logs: [
-          ['REQUEST_RECEIVED', 'NULL', '203.0.113.42', 'unknown', '{"method":"POST","path":"/token"}'],
-          ['TOKEN_VENDED', '9f8a2c10-...', '203.0.113.42', 'repo:octo-org/octo-repo:ref:refs/heads/main', '{"role_session_name":"task-9f8a2c10"}']
-        ]
-      },
-      wildcard: {
-        badge: '403 DENIED · HOSTILE (*)',
-        badgeCls: 'border-[#EF4444]/50 text-[#F87171] bg-[#EF4444]/10',
-        ms: '0.6ms',
-        gates: [['IP Limit', 'PASS'], ['RS256 & JTI', 'PASS'], ['AuthZ', 'PASS'], ['Params', 'FAIL (*)'], ['STS + AROA', 'SKIPPED'], ['DB Grant', 'BLOCKED']],
-        req: `POST /token HTTP/1.1\nAuthorization: Bearer <GITHUB_OIDC_RS256_JWT>\n\n{\n  "task_name": "soc-triage-readonly",\n  "params": { "instance_id": "*" }\n}`,
-        res: `{\n  "error": "vending failed: policy rendering rejected: param \\"instance_id\\" invalid: value \\"*\\" does not match ^i-[0-9a-f]{8,17}$"\n}`,
-        logs: [
-          ['REQUEST_RECEIVED', 'NULL', '203.0.113.42', 'unknown', '{"method":"POST","path":"/token"}'],
-          ['ACCESS_DENIED', 'NULL', '203.0.113.42', 'repo:octo-org/octo-repo:ref:refs/heads/main', '{"error":"hostile_parameter_rejection"}']
-        ]
-      },
-      traversal: {
-        badge: '403 DENIED · TRAVERSAL',
-        badgeCls: 'border-[#EF4444]/50 text-[#F87171] bg-[#EF4444]/10',
-        ms: '0.5ms',
-        gates: [['IP Limit', 'PASS'], ['RS256 & JTI', 'PASS'], ['AuthZ', 'PASS'], ['Params', 'FAIL (../)'], ['STS + AROA', 'SKIPPED'], ['DB Grant', 'BLOCKED']],
-        req: `POST /token HTTP/1.1\nAuthorization: Bearer <GITHUB_OIDC_RS256_JWT>\n\n{\n  "task_name": "s3-audit-readonly",\n  "params": { "bucket_name": "prod-telemetry-bucket", "object_key": "../etc/passwd" }\n}`,
-        res: `{\n  "error": "vending failed: policy rendering rejected: path traversal detected in parameter"\n}`,
-        logs: [
-          ['REQUEST_RECEIVED', 'NULL', '203.0.113.42', 'unknown', '{"method":"POST","path":"/token"}'],
-          ['ACCESS_DENIED', 'NULL', '203.0.113.42', 'repo:octo-org/octo-repo:ref:refs/heads/main', '{"error":"hostile_parameter_rejection"}']
-        ]
-      },
-      replay: {
-        badge: '401 REJECTED · JTI REPLAY',
-        badgeCls: 'border-[#EF4444]/50 text-[#F87171] bg-[#EF4444]/10',
-        ms: '1.8ms',
-        gates: [['IP Limit', 'PASS'], ['RS256 & JTI', 'FAIL (Reused)'], ['AuthZ', 'SKIPPED'], ['Params', 'SKIPPED'], ['STS + AROA', 'SKIPPED'], ['DB Grant', 'BLOCKED']],
-        req: `POST /token HTTP/1.1\nAuthorization: Bearer <REPLAYED_JWT_SAME_JTI>`,
-        res: `{\n  "error": "unauthorized: oidc: token jti has already been consumed (replay detected)"\n}`,
-        logs: [
-          ['REQUEST_RECEIVED', 'NULL', '203.0.113.42', 'unknown', '{"method":"POST","path":"/token"}'],
-          ['ACCESS_DENIED', 'NULL', '203.0.113.42', 'unknown', '{"error":"oidc: token jti has already been consumed"}']
-        ]
-      },
-      drift: {
-        badge: '500 FAIL-CLOSED · AROA DRIFT',
-        badgeCls: 'border-[#F59E0B]/50 text-[#FBBF24] bg-[#F59E0B]/10',
-        ms: '138.2ms',
-        gates: [['IP Limit', 'PASS'], ['RS256 & JTI', 'PASS'], ['AuthZ', 'PASS'], ['Params', 'PASS'], ['STS + AROA', 'FAIL (Drift)'], ['DB Grant', 'FAILED']],
-        req: `POST /token HTTP/1.1\n// STS returned AROA_NEW_ROLE != CEILING_ROLE_UNIQUE_ID`,
-        res: `{\n  "error": "vending failed: security: ceiling role unique ID drift detected"\n}\n// Credentials zeroed in memory; session status -> FAILED.`,
-        logs: [
-          ['TOKEN_DISCARDED', 'c81092a1-...', '203.0.113.42', 'repo:octo-org/octo-repo:ref:refs/heads/main', '{"reason":"role_id_drift_mismatch"}']
-        ]
-      },
-      race: {
-        badge: '403 KILLED IN-FLIGHT',
-        badgeCls: 'border-[#EF4444]/50 text-[#F87171] bg-[#EF4444]/10',
-        ms: '145.9ms',
-        gates: [['IP Limit', 'PASS'], ['RS256 & JTI', 'PASS'], ['AuthZ', 'PASS'], ['Params', 'PASS'], ['STS + AROA', 'MATCH'], ['DB Grant', '0 Rows (KILLED)']],
-        req: `POST /token (AssumeRole in-flight) <-- concurrent POST 127.0.0.1:9090/kill`,
-        res: `{\n  "error": "vending failed: security: session was killed while STS token generation was in flight"\n}\n// Conditional UPDATE WHERE status='PENDING' returned 0 rows.`,
-        logs: [
-          ['KILL_SWITCH_TRIGGERED', 'd2204f99-...', '127.0.0.1', 'soc-analyst-1', '{"reason":"killed in-flight"}'],
-          ['TOKEN_DISCARDED', 'd2204f99-...', '203.0.113.42', 'repo:octo-org/octo-repo:ref:refs/heads/main', '{"reason":"killed_in_flight"}']
-        ]
+      // 2. Console tabs (Simulator vs Live Broker)
+      const tabSim = document.getElementById("tab-sim");
+      const tabLive = document.getElementById("tab-live");
+      const panelSim = document.getElementById("panel-sim");
+      const panelLive = document.getElementById("panel-live");
+
+      function showTab(which) {
+        const isSim = which === "sim";
+        panelSim.classList.toggle("hidden", !isSim);
+        panelLive.classList.toggle("hidden", isSim);
+        tabSim.className = isSim ? "px-3 py-1.5 rounded bg-white text-zinc-950 font-medium" : "px-3 py-1.5 rounded text-zinc-400 hover:text-white";
+        tabLive.className = !isSim ? "px-3 py-1.5 rounded bg-white text-zinc-950 font-medium" : "px-3 py-1.5 rounded text-zinc-400 hover:text-white";
       }
-    };
+      tabSim.onclick = () => showTab("sim");
+      tabLive.onclick = () => showTab("live");
 
-    const auditBody = document.getElementById('audit-tbody');
-    let simTimers = [];
-    function renderSim(key, animate = true) {
-      simTimers.forEach(t => clearTimeout(t));
-      simTimers = [];
-      const s = simData[key];
-      document.querySelectorAll('.sim-btn').forEach(b => {
-        const active = b.dataset.sim === key;
-        b.classList.toggle('bg-[#38BDF8]', active);
-        b.classList.toggle('text-[#082F49]', active);
-        b.classList.toggle('font-semibold', active);
-        b.classList.toggle('border', !active);
-        b.classList.toggle('border-[#1E293B]', !active);
-        b.classList.toggle('text-[#CBD5E1]', !active);
-      });
+      // 3. Sandbox Simulator state
+      let simSessions = [
+        { id: "task-9f4a21c8", template: "s3-log-triage-readonly", status: "GRANTED", units: 3, maxUnits: 50 }
+      ];
+      let simAudit = [
+        { ts: new Date().toLocaleTimeString(), event: "TOKEN_VENDED", detail: "task-9f4a21c8 · s3-log-triage-readonly · proxy_mode=true", ok: true }
+      ];
 
-      const badge = document.getElementById('sim-badge');
-      badge.textContent = animate ? 'EVALUATING...' : s.badge;
-      badge.className = 'font-mono text-xs px-2.5 py-1 rounded border ' + (animate ? 'border-[#38BDF8]/50 text-[#38BDF8] bg-[#38BDF8]/10' : s.badgeCls);
-      document.getElementById('sim-req').textContent = s.req;
-      document.getElementById('sim-res').textContent = animate ? '// Evaluating security gates...' : s.res;
-
-      const gatesContainer = document.getElementById('sim-gates');
-      const progressBar = document.getElementById('sim-progress');
-      const timerEl = document.getElementById('sim-timer');
-
-      // Initial pending state
-      gatesContainer.innerHTML = s.gates.map(([name]) =>
-        `<div class="gate-card p-2 rounded bg-[#070B12] border border-[#1E293B] text-[#64748B] transition-all duration-200"><div class="text-[#94A3B8] truncate">${name}</div><div class="gate-state font-semibold mt-0.5 truncate">PENDING</div></div>`
-      ).join('');
-      progressBar.style.width = '0%';
-      progressBar.className = 'h-full bg-[#38BDF8] transition-all duration-200';
-      timerEl.textContent = '0.0ms';
-
-      const cards = gatesContainer.querySelectorAll('.gate-card');
-      const stepDelay = animate ? 85 : 0;
-
-      s.gates.forEach(([name, state], idx) => {
-        const t = setTimeout(() => {
-          const card = cards[idx];
-          const stateEl = card.querySelector('.gate-state');
-          const fail = state.startsWith('FAIL') || state.includes('BLOCKED') || state.includes('0 Rows');
-          const skip = state === 'SKIPPED';
-
-          if (animate && idx > 0) cards[idx - 1].classList.remove('gate-scanning');
-          if (animate && !skip) card.classList.add('gate-scanning');
-
-          stateEl.textContent = state;
-          const color = fail ? 'border-[#EF4444]/60 text-[#F87171]' : (skip ? 'border-[#1E293B] text-[#64748B]' : 'border-[#10B981]/50 text-[#34D399]');
-          card.className = `gate-card p-2 rounded bg-[#070B12] border ${color} transition-all duration-200 ${animate && !skip ? 'gate-scanning' : ''}`;
-          progressBar.style.width = `${Math.round(((idx + 1) / s.gates.length) * 100)}%`;
-          if (fail) progressBar.className = 'h-full bg-[#EF4444] transition-all duration-200';
-
-          if (idx === s.gates.length - 1) {
-            setTimeout(() => card.classList.remove('gate-scanning'), 260);
-            badge.textContent = s.badge;
-            badge.className = 'font-mono text-xs px-2.5 py-1 rounded border ' + s.badgeCls;
-            timerEl.textContent = s.ms;
-            document.getElementById('sim-res').textContent = s.res;
-
-            s.logs.forEach(row => {
-              const tr = document.createElement('tr');
-              const isErr = row[0] === 'ACCESS_DENIED' || row[0] === 'TOKEN_DISCARDED' || row[0] === 'KILL_SWITCH_TRIGGERED';
-              tr.className = isErr ? 'row-flash-err' : 'row-flash-ok';
-              tr.innerHTML = `<td class="py-1.5 px-3 font-semibold text-white">${row[0]}</td><td class="py-1.5 px-3">${row[1]}</td><td class="py-1.5 px-3">${row[2]}</td><td class="py-1.5 px-3">${row[3]}</td><td class="py-1.5 px-3 text-[#94A3B8]">${row[4]}</td>`;
-              auditBody.prepend(tr);
-            });
+      function renderSim() {
+        const tbody = document.getElementById("sim-sessions");
+        tbody.innerHTML = "";
+        let active = 0;
+        simSessions.forEach(s => {
+          if (s.status === "GRANTED") active++;
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="py-2.5 pr-3 text-zinc-200">${s.id}</td>
+            <td class="py-2.5 pr-3 text-zinc-400">${s.template}</td>
+            <td class="py-2.5 pr-3 ${s.status === "GRANTED" ? "text-emerald-400" : "text-red-400"} font-medium">${s.status}</td>
+            <td class="py-2.5 pr-3 text-zinc-400">${s.units}/${s.maxUnits}</td>
+            <td class="py-2.5 text-right"></td>
+          `;
+          const actionTd = tr.lastElementChild;
+          if (s.status === "GRANTED") {
+            const btn = document.createElement("button");
+            btn.textContent = "Kill (<10ms)";
+            btn.className = "px-2.5 py-1 rounded border border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white transition-colors";
+            btn.onclick = () => {
+              s.status = "KILLED";
+              simAudit.unshift({ ts: new Date().toLocaleTimeString(), event: "KILL_SWITCH_TRIGGERED", detail: `${s.id} zeroized in 0.4ms · pg_notify('session_killed')`, ok: false });
+              document.getElementById("sim-output").textContent = JSON.stringify({ session_id: s.id, status: "KILLED", local_cutoff_ms: 0.4, ha_notify: "sent" }, null, 2);
+              renderSim();
+            };
+            actionTd.appendChild(btn);
+          } else {
+            actionTd.innerHTML = '<span class="text-zinc-600">Revoked</span>';
           }
-        }, idx * stepDelay);
-        simTimers.push(t);
-      });
-    }
-    document.querySelectorAll('.sim-btn').forEach(b => b.addEventListener('click', () => renderSim(b.dataset.sim, true)));
-    document.getElementById('clear-audit').addEventListener('click', () => { auditBody.innerHTML = ''; renderSim('valid', false); });
-    renderSim('valid', false);
+          tbody.appendChild(tr);
+        });
+        document.getElementById("sim-count").textContent = `${active} active session${active === 1 ? "" : "s"}`;
 
-    // 4. Blast-Radius Linter with Animated 2,048B Gauge
-    const lintData = {
-      clean: {
-        label: '345 / 2,048 B (16.8% — SAFE)',
-        labelCls: 'font-semibold text-[#34D399]',
-        pct: '17%',
-        barCls: 'h-full bg-[#10B981] transition-all duration-500',
-        html: `<div class="text-[#34D399] mb-2">OVERALL STATUS: PASS (0 CRITICAL, 0 HIGH)</div>
-<table class="w-full text-left border-collapse">
-  <tr class="border-b border-[#1E293B] text-[#94A3B8]"><th class="py-1 pr-4">Template</th><th class="py-1 pr-4">Worst-Case Bytes</th><th class="py-1 pr-4">30s Throttle Calls</th><th class="py-1">Grade</th></tr>
-  <tr class="border-b border-[#1E293B]"><td class="py-1.5 pr-4">s3-audit-readonly</td><td class="py-1.5 pr-4">345 / 2048</td><td class="py-1.5 pr-4">165,000</td><td class="py-1.5 text-[#34D399]">LOW</td></tr>
-  <tr><td class="py-1.5 pr-4">soc-triage-readonly</td><td class="py-1.5 pr-4">218 / 2048</td><td class="py-1.5 pr-4">3,000</td><td class="py-1.5 text-[#34D399]">LOW</td></tr>
-</table>`
-      },
-      hostile: {
-        label: '2,114 / 2,048 B (OVERFLOW — PR BLOCKED)',
-        labelCls: 'font-semibold text-[#F87171]',
-        pct: '100%',
-        barCls: 'h-full bg-[#EF4444] transition-all duration-500',
-        html: `<div class="text-[#F87171] mb-2">OVERALL STATUS: FAIL (Exit Code 1 — PR Blocked)</div>
-<div class="space-y-1 text-[#FCA5A5]">
-  <div>[CRITICAL] TTL_OUT_OF_BOUNDS: max_ttl_seconds (7200) must be between 1 and 3600</div>
-  <div>[CRITICAL] UNANCHORED_REGEX: pattern "[a-z]+" must start with ^ and end with $</div>
-  <div>[CRITICAL] EXCEEDS_STS_POLICY_CAP: worst-case rendered policy 2,114B &gt; 2,048B AWS limit</div>
-  <div>[CRITICAL] WILDCARD_ACTION: "s3:*" forbidden in scoped templates</div>
-  <div>[CRITICAL] WILDCARD_RESOURCE: Resource "*" grants unbounded Ceiling Role scope</div>
-  <div>[HIGH]     MUTABLE_OR_COST_ACTION: "ec2:RunInstances" incurs unbounded spend</div>
-</div>`
-      }
-    };
-    function showLint(k) {
-      const d = lintData[k];
-      document.getElementById('lint-output').innerHTML = d.html;
-      document.getElementById('lint-bytes-label').textContent = d.label;
-      document.getElementById('lint-bytes-label').className = d.labelCls;
-      const bar = document.getElementById('lint-bytes-bar');
-      bar.className = d.barCls;
-      bar.style.width = d.pct;
-      document.querySelectorAll('.lint-btn').forEach(b => {
-        const active = b.dataset.lint === k;
-        b.classList.toggle('bg-[#10B981]', active);
-        b.classList.toggle('text-[#042F2E]', active);
-        b.classList.toggle('font-semibold', active);
-        b.classList.toggle('border', !active);
-        b.classList.toggle('border-[#1E293B]', !active);
-        b.classList.toggle('text-[#CBD5E1]', !active);
-      });
-    }
-    document.querySelectorAll('.lint-btn').forEach(b => b.addEventListener('click', () => showLint(b.dataset.lint)));
-    showLint('clean');
-
-    // 5. CLI / Code Switcher
-    const codeSnippets = {
-      gha: `# .github/workflows/agent-kill-acceptance.yml\nOIDC_JWT=$(curl -sS -H "Authorization: bearer \${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \\\n  "\${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://sessiongate.example.com" | jq -r '.value')\n\ncurl -sS -f -X POST "https://api.sessiongate.example.com/token" \\\n  -H "Authorization: Bearer \${OIDC_JWT}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"task_name":"s3-audit-readonly","requested_ttl_seconds":900,"params":{"bucket_name":"prod-telemetry-bucket","object_key":"telemetry/canary.txt"}}'`,
-      kill: `# 1. Tunnel into host via AWS SSM Session Manager (no port 22)\naws ssm start-session --target <governor_instance_id>\n\n# 2. Terminate session on localhost:9090\ncurl -sS -X POST http://127.0.0.1:9090/kill \\\n  -H "Authorization: Bearer \${ADMIN_STATIC_TOKEN}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"session_id":"9f8a2c10-...","actor":"soc-analyst-1","reason":"anomalous s3 loop"}'`,
-      terraform: `# terraform/main.tf + rds.tf + alb.tf\nmetadata_options {\n  http_endpoint               = "enabled"\n  http_tokens                 = "required"\n  http_put_response_hop_limit = 1\n}\n\noutput "ceiling_role_unique_id" {\n  value = aws_iam_role.ceiling.unique_id\n}`,
-      sql: `-- migrations/queries/verify_incident.sql\nSELECT a.created_at, a.event, a.actor, a.source_ip,\n       s.role_session_name, s.policy_commit_hash, s.requested_params\nFROM audit_log a\nLEFT JOIN sessions s ON a.session_id = s.id\nWHERE s.id = :session_id\nORDER BY a.created_at ASC;`
-    };
-    const codeBlock = document.getElementById('code-block');
-    function showCode(k) {
-      codeBlock.textContent = codeSnippets[k];
-      document.querySelectorAll('.code-tab').forEach(b => {
-        const active = b.dataset.code === k;
-        b.classList.toggle('bg-[#38BDF8]', active);
-        b.classList.toggle('text-[#082F49]', active);
-        b.classList.toggle('font-semibold', active);
-        b.classList.toggle('text-[#94A3B8]', !active);
-      });
-    }
-    document.querySelectorAll('.code-tab').forEach(b => b.addEventListener('click', () => showCode(b.dataset.code)));
-    document.getElementById('copy-code').addEventListener('click', () => {
-      navigator.clipboard?.writeText(codeBlock.textContent);
-      document.getElementById('copy-code').textContent = 'Copied';
-      setTimeout(() => document.getElementById('copy-code').textContent = 'Copy', 1200);
-    });
-    showCode('gha');
-
-    // 6. Kill Telemetry + Live AWS IAM Edge Cache Convergence Matrix
-    let pollStep = 0, killStep = null, cutoffStep = null, pollHistory = [], timer = null, killStartedAt = null, stopwatchTimer = null;
-    const edgeZones = ['iad-1', 'iad-2', 'iad-3', 'cmh-1', 'pdx-1', 'dub-1', 'fra-1', 'nrt-1'];
-    let edgeState = edgeZones.map(() => 'ALLOW');
-
-    function renderEdgeNodes() {
-      document.getElementById('edge-nodes').innerHTML = edgeZones.map((z, idx) => {
-        const st = edgeState[idx];
-        const cls = st === 'DENY'
-          ? 'border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F87171]'
-          : st === 'SYNC'
-            ? 'border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#FBBF24] animate-pulse'
-            : 'border-[#10B981]/40 bg-[#10B981]/10 text-[#34D399]';
-        return `<div class="rounded border ${cls} px-1.5 py-1 text-center transition-colors duration-300"><div class="text-[#CBD5E1]">${z}</div><div class="font-semibold">${st}</div></div>`;
-      }).join('');
-    }
-
-    function renderPolling() {
-      const visible = pollHistory.slice(-20);
-      document.getElementById('poll-bars').innerHTML = visible.map(item => {
-        const cls = item.allowed ? 'bg-[#10B981]/15 border-[#10B981]/50 text-[#34D399]' : 'bg-[#EF4444]/15 border-[#EF4444]/50 text-[#F87171]';
-        return `<div class="rounded border ${cls} p-1.5 text-center font-mono text-xs transition-all duration-200"><div class="font-semibold">#${item.n}</div><div>${item.allowed ? '200' : '403'}</div></div>`;
-      }).join('');
-      document.getElementById('poll-log').textContent = visible.slice().reverse().map(item =>
-        `[poll=${item.n}] ${item.ts} agentA=task-9f8a2c -> ${item.allowed ? '200 OK (ALLOWED)' : '403 AccessDenied (Explicit Deny)'} | agentB=task-4c11e0 -> 200 OK`
-      ).join('\n');
-    }
-
-    function tickPoll() {
-      pollStep++;
-      const allowed = cutoffStep === null || pollStep < cutoffStep;
-      pollHistory.push({ n: pollStep, ts: new Date().toISOString(), allowed });
-      if (!allowed && killStep !== null && stopwatchTimer !== null) {
-        clearInterval(stopwatchTimer);
-        stopwatchTimer = null;
-        edgeState = edgeZones.map(() => 'DENY');
-        renderEdgeNodes();
-        const elapsed = ((Date.now() - killStartedAt) / 1000).toFixed(2);
-        document.getElementById('metric-cutoff').textContent = `${elapsed}s (Locked)`;
-        document.getElementById('poll-status-text').textContent = 'Cutoff enforced across all AWS IAM edges (0 resurrections)';
-      }
-      renderPolling();
-    }
-
-    function startPolling() {
-      if (timer) clearInterval(timer);
-      if (stopwatchTimer) clearInterval(stopwatchTimer);
-      stopwatchTimer = null;
-      pollStep = 0; killStep = null; cutoffStep = null; pollHistory = [];
-      edgeState = edgeZones.map(() => 'ALLOW');
-      renderEdgeNodes();
-      const b = document.getElementById('sess-a-badge');
-      b.textContent = 'GRANTED'; b.className = 'px-2 py-0.5 rounded bg-[#10B981]/15 text-[#34D399]';
-      document.getElementById('sess-a-policy').textContent = 'Inline deny: none';
-      document.getElementById('metric-cutoff').textContent = '0.00s';
-      document.getElementById('poll-status-text').textContent = 'Polling active...';
-      tickPoll(); tickPoll();
-      timer = setInterval(tickPoll, 1000);
-    }
-
-    document.getElementById('btn-kill-demo').addEventListener('click', () => {
-      if (killStep !== null) return;
-      killStep = pollStep;
-      cutoffStep = pollStep + 3;
-      killStartedAt = Date.now();
-      const b = document.getElementById('sess-a-badge');
-      b.textContent = 'KILLED'; b.className = 'px-2 py-0.5 rounded bg-[#EF4444]/15 text-[#F87171]';
-      document.getElementById('sess-a-policy').textContent = 'Inline deny: deny-task-9f8a2c (attached)';
-      document.getElementById('poll-status-text').textContent = 'POST /kill applied; converging across AWS IAM edge caches...';
-      setTopo('kill');
-
-      edgeState = edgeZones.map(() => 'SYNC');
-      renderEdgeNodes();
-
-      // Stagger edge node flips to DENY over ~2.8s
-      edgeZones.forEach((_, idx) => {
-        setTimeout(() => {
-          if (killStep !== null) {
-            edgeState[idx] = 'DENY';
-            renderEdgeNodes();
-          }
-        }, 500 + idx * 280);
-      });
-
-      stopwatchTimer = setInterval(() => {
-        const s = ((Date.now() - killStartedAt) / 1000).toFixed(2);
-        document.getElementById('metric-cutoff').textContent = `${s}s...`;
-      }, 60);
-    });
-
-    document.getElementById('btn-sweep-demo').addEventListener('click', () => {
-      if (killStep === null) return;
-      document.getElementById('sess-a-policy').textContent = 'Inline deny: swept after expires_at + 60s';
-      document.getElementById('poll-status-text').textContent = 'Sweeper reclaimed deny-task-9f8a2c (10,240B limit protected).';
-    });
-
-    document.getElementById('btn-reset-kill').addEventListener('click', () => {
-      setTopo('vend');
-      startPolling();
-    });
-    startPolling();
-
-    // 7. Live Postgres Control Plane Client (Private :9090)
-    (function initLiveControlPlane() {
-      const baseInput = document.getElementById('live-base-url');
-      const tokenInput = document.getElementById('live-admin-token');
-      const statusMsg = document.getElementById('live-status-msg');
-      const lastSync = document.getElementById('live-last-sync');
-      const sessBody = document.getElementById('live-sessions-tbody');
-      const auditLiveBody = document.getElementById('live-audit-tbody');
-      const pollBtn = document.getElementById('live-poll-btn');
-      let livePollTimer = null;
-
-      baseInput.value = window.location.protocol.startsWith('http') ? window.location.origin : 'http://127.0.0.1:9090';
-
-      function tdText(txt, cls = '') {
-        const td = document.createElement('td');
-        td.className = 'py-2 px-3 ' + cls;
-        td.textContent = txt || '—';
-        return td;
+        const auditEl = document.getElementById("sim-audit");
+        auditEl.innerHTML = simAudit.slice(0, 8).map(a => `
+          <div class="flex items-start justify-between gap-3 py-1 px-2 rounded bg-[#09090B] border border-white/[0.04]">
+            <div>
+              <span class="${a.ok ? "text-emerald-400" : "text-red-400"} font-medium">${a.event}</span>
+              <span class="text-zinc-400 ml-2">${a.detail}</span>
+            </div>
+            <span class="text-zinc-600 shrink-0">${a.ts}</span>
+          </div>
+        `).join("");
       }
 
-      async function killLiveSession(sessionId) {
-        const base = baseInput.value.replace(/\/+$/, '');
-        const tok = tokenInput.value.trim();
-        if (!tok) {
-          statusMsg.textContent = 'Error: enter ADMIN_STATIC_TOKEN first.';
-          return;
+      document.getElementById("sim-run").onclick = () => {
+        const tmpl = document.getElementById("sim-template").value;
+        const scen = document.getElementById("sim-scenario").value;
+        const out = document.getElementById("sim-output");
+        const ts = new Date().toLocaleTimeString();
+
+        if (scen === "valid") {
+          const id = "task-" + Math.random().toString(16).slice(2, 10);
+          simSessions.unshift({ id, template: tmpl, status: "GRANTED", units: 1, maxUnits: 50 });
+          simAudit.unshift({ ts, event: "PROXY_ALLOWED", detail: `${id} · ${tmpl} · 1 cost unit charged`, ok: true });
+          out.textContent = JSON.stringify({ http: 200, session_id: id, template: tmpl, cost_units_used: 1, sts_keys_exposed: false }, null, 2);
+        } else if (scen === "cred_mint") {
+          simAudit.unshift({ ts, event: "ACCESS_DENIED", detail: "sts:AssumeRole blocked (ErrCredentialMintingDenied)", ok: false });
+          out.textContent = JSON.stringify({ http: 403, error: "proxy: credential-minting action denied (would bypass kill switch)", action: "sts:AssumeRole" }, null, 2);
+        } else if (scen === "subresource") {
+          simAudit.unshift({ ts, event: "ACCESS_DENIED", detail: "PUT /bucket?policy blocked (ErrS3SubresourceDenied)", ok: false });
+          out.textContent = JSON.stringify({ http: 403, error: "proxy: s3 subresource query parameter denied", query: "?policy" }, null, 2);
+        } else {
+          simAudit.unshift({ ts, event: "ACCESS_DENIED", detail: "max_cost_units exceeded (429 ErrCostBudgetExceeded)", ok: false });
+          out.textContent = JSON.stringify({ http: 429, error: "proxy: max_cost_units budget exceeded", action_weight: 500 }, null, 2);
         }
+        renderSim();
+      };
+      renderSim();
+
+      // 4. Live Broker API Wiring (:9090)
+      let pollTimer = null;
+      const liveStatus = document.getElementById("live-status");
+      const liveTbody = document.getElementById("live-sessions");
+      const pollBtn = document.getElementById("live-poll");
+
+      async function killLive(sessionId) {
+        const base = document.getElementById("live-base").value.replace(/\/+$/, "");
+        const tok = document.getElementById("live-token").value.trim();
         try {
           const res = await fetch(`${base}/kill`, {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${tok}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ session_id: sessionId, actor: 'dashboard-operator', reason: 'killed via SessionGate UI' })
+            method: "POST",
+            headers: { "Authorization": `Bearer ${tok}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: sessionId, actor: "console-operator", reason: "operator kill via control console" })
           });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-          statusMsg.textContent = `Session ${sessionId} terminated (${data.status}).`;
-          statusMsg.className = 'text-[#34D399]';
-          await refreshLiveState();
-        } catch (err) {
-          statusMsg.textContent = `Kill failed: ${err.message}`;
-          statusMsg.className = 'text-[#F87171]';
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          await syncLive();
+        } catch (e) {
+          liveStatus.textContent = `Kill failed: ${e.message}`;
+          liveStatus.className = "text-xs font-mono text-red-400";
         }
       }
 
-      async function refreshLiveState() {
-        const base = baseInput.value.replace(/\/+$/, '');
-        const tok = tokenInput.value.trim();
+      async function syncLive() {
+        const base = document.getElementById("live-base").value.replace(/\/+$/, "");
+        const tok = document.getElementById("live-token").value.trim();
         if (!tok) {
-          statusMsg.textContent = 'Error: ADMIN_STATIC_TOKEN is required to query GET /sessions and GET /audit.';
-          statusMsg.className = 'text-[#F87171]';
+          liveStatus.textContent = "Enter ADMIN_STATIC_TOKEN to query the private listener.";
+          liveStatus.className = "text-xs font-mono text-amber-400";
           return;
         }
-        const headers = { 'Authorization': `Bearer ${tok}` };
         try {
-          const [sRes, aRes] = await Promise.all([
-            fetch(`${base}/sessions?limit=25`, { headers }),
-            fetch(`${base}/audit?limit=30`, { headers })
-          ]);
-          if (!sRes.ok) throw new Error(`/sessions HTTP ${sRes.status}`);
-          if (!aRes.ok) throw new Error(`/audit HTTP ${aRes.status}`);
-          const sJson = await sRes.json();
-          const aJson = await aRes.json();
-
-          sessBody.innerHTML = '';
-          const sessions = sJson.sessions || [];
-          if (sessions.length === 0) {
-            const tr = document.createElement('tr');
-            const td = document.createElement('td');
-            td.colSpan = 6;
-            td.className = 'py-3 px-3 text-[#64748B]';
-            td.textContent = 'No sessions recorded in database yet.';
-            tr.appendChild(td);
-            sessBody.appendChild(tr);
+          const res = await fetch(`${base}/sessions?limit=25`, { headers: { "Authorization": `Bearer ${tok}` } });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const sessions = data.sessions || [];
+          liveTbody.innerHTML = "";
+          if (!sessions.length) {
+            liveTbody.innerHTML = '<tr><td colspan="5" class="py-4 text-zinc-500">No sessions in PostgreSQL yet.</td></tr>';
           } else {
             sessions.forEach(s => {
-              const tr = document.createElement('tr');
-              tr.appendChild(tdText(s.role_session_name, 'text-white font-semibold'));
-              tr.appendChild(tdText(s.template_name, 'text-[#CBD5E1]'));
-              const stCls = s.status === 'GRANTED' ? 'text-[#34D399]' : (s.status === 'KILLED' ? 'text-[#F87171]' : 'text-[#FBBF24]');
-              tr.appendChild(tdText(s.status, 'font-semibold ' + stCls));
-              tr.appendChild(tdText(s.oidc_sub, 'text-[#94A3B8] max-w-xs truncate'));
-              tr.appendChild(tdText(s.created_at ? new Date(s.created_at).toLocaleTimeString() : '—', 'text-[#64748B]'));
-              const actTd = document.createElement('td');
-              actTd.className = 'py-2 px-3 text-right';
-              if (s.status === 'GRANTED' || s.status === 'PENDING') {
-                const btn = document.createElement('button');
-                btn.className = 'px-2 py-1 rounded bg-[#EF4444]/20 border border-[#EF4444]/50 text-[#F87171] hover:bg-[#EF4444] hover:text-white';
-                btn.textContent = 'Kill';
-                btn.addEventListener('click', () => killLiveSession(s.id));
-                actTd.appendChild(btn);
+              const tr = document.createElement("tr");
+              tr.innerHTML = `
+                <td class="py-2.5 pr-3 text-zinc-200">${s.role_session_name}</td>
+                <td class="py-2.5 pr-3 text-zinc-400">${s.template_name}</td>
+                <td class="py-2.5 pr-3 ${s.status === "GRANTED" ? "text-emerald-400" : "text-red-400"} font-medium">${s.status}</td>
+                <td class="py-2.5 pr-3 text-zinc-500 max-w-xs truncate">${s.oidc_sub}</td>
+                <td class="py-2.5 text-right"></td>
+              `;
+              if (s.status === "GRANTED" || s.status === "PENDING") {
+                const btn = document.createElement("button");
+                btn.textContent = "Kill";
+                btn.className = "px-2.5 py-1 rounded border border-red-500/40 bg-red-500/10 text-red-400 hover:bg-red-500 hover:text-white";
+                btn.onclick = () => killLive(s.id);
+                tr.lastElementChild.appendChild(btn);
               } else {
-                actTd.textContent = '—';
-                actTd.className += ' text-[#64748B]';
+                tr.lastElementChild.innerHTML = '<span class="text-zinc-600">—</span>';
               }
-              tr.appendChild(actTd);
-              sessBody.appendChild(tr);
+              liveTbody.appendChild(tr);
             });
           }
-
-          auditLiveBody.innerHTML = '';
-          const logs = aJson.audit_logs || [];
-          if (logs.length === 0) {
-            const tr = document.createElement('tr');
-            const td = document.createElement('td');
-            td.colSpan = 5;
-            td.className = 'py-3 px-3 text-[#64748B]';
-            td.textContent = 'No audit log entries recorded yet.';
-            tr.appendChild(td);
-            auditLiveBody.appendChild(tr);
-          } else {
-            logs.forEach(l => {
-              const tr = document.createElement('tr');
-              const evCls = (l.event === 'KILL_SWITCH_TRIGGERED' || l.event === 'ACCESS_DENIED' || l.event === 'TOKEN_DISCARDED') ? 'text-[#F87171]' : 'text-[#34D399]';
-              tr.appendChild(tdText(l.event, 'font-semibold ' + evCls));
-              tr.appendChild(tdText(l.actor, 'text-[#CBD5E1] max-w-xs truncate'));
-              tr.appendChild(tdText(l.source_ip, 'text-[#94A3B8]'));
-              tr.appendChild(tdText(l.session_id || '—', 'text-[#64748B]'));
-              tr.appendChild(tdText(l.created_at ? new Date(l.created_at).toLocaleTimeString() : '—', 'text-[#64748B]'));
-              auditLiveBody.appendChild(tr);
-            });
-          }
-
-          statusMsg.textContent = `Connected to ${base} — ${sessions.length} session(s), ${logs.length} audit row(s).`;
-          statusMsg.className = 'text-[#34D399]';
-          lastSync.textContent = 'Synced ' + new Date().toLocaleTimeString();
-        } catch (err) {
-          statusMsg.textContent = `Connection error: ${err.message}`;
-          statusMsg.className = 'text-[#F87171]';
+          liveStatus.textContent = `Connected to ${base} · ${sessions.length} session(s) synced at ${new Date().toLocaleTimeString()}`;
+          liveStatus.className = "text-xs font-mono text-emerald-400";
+        } catch (e) {
+          liveStatus.textContent = `Connection error: ${e.message}`;
+          liveStatus.className = "text-xs font-mono text-red-400";
         }
       }
 
-      document.getElementById('live-connect-btn').addEventListener('click', refreshLiveState);
-      pollBtn.addEventListener('click', () => {
-        if (livePollTimer) {
-          clearInterval(livePollTimer);
-          livePollTimer = null;
-          pollBtn.textContent = 'Auto-poll: OFF';
-          pollBtn.classList.remove('border-[#10B981]', 'text-[#34D399]');
+      document.getElementById("live-connect").onclick = syncLive;
+      pollBtn.onclick = () => {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          pollBtn.textContent = "Poll: OFF";
         } else {
-          refreshLiveState();
-          livePollTimer = setInterval(refreshLiveState, 3000);
-          pollBtn.textContent = 'Auto-poll: ON (3s)';
-          pollBtn.classList.add('border-[#10B981]', 'text-[#34D399]');
+          syncLive();
+          pollTimer = setInterval(syncLive, 3000);
+          pollBtn.textContent = "Poll: ON";
         }
-      });
+      };
     })();
   </script>
 </body>
