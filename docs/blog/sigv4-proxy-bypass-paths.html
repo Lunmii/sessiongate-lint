@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents | SessionGate</title>
+  <meta name="description" content="Holding STS keys in broker memory is not enough. Six bypass and failure classes we closed in a Go SigV4 proxy for AI agents: credential minting, S3 subresource disguise, SSRF, aws-chunked, service-name drift, and tripwires that break CI." />
+  <link rel="canonical" href="https://lunmii.github.io/sessiongate-lint/blog/sigv4-proxy-bypass-paths.html" />
+  <link rel="alternate" type="application/rss+xml" title="SessionGate Engineering Research" href="../feed.xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body { background-color: #09090B; color: #FAFAFA; font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+    .subtle-grid {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .prose-sg p { color: #A1A1AA; line-height: 1.75; font-size: 15px; }
+    .prose-sg p + p { margin-top: 1rem; }
+    .prose-sg strong { color: #E4E4E7; font-weight: 500; }
+    .prose-sg code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #E4E4E7; background: rgba(255,255,255,0.05); padding: 1px 5px; border-radius: 4px; }
+    pre.codeblock { font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.65; color: #D4D4D8; background: #111114; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin-top: 1rem; }
+    pre.codeblock .c { color: #71717A; }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
+
+  <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#09090B]/85 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
+      <a href="../index.html" class="flex items-center gap-2.5 shrink-0">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.25" y="2.25" width="19.5" height="19.5" rx="4.5" stroke="#E4E4E7" stroke-width="1.5"/>
+          <path d="M8 8.5V15.5M16 8.5V15.5M8 12H16" stroke="#10B981" stroke-width="1.75" stroke-linecap="square"/>
+        </svg>
+        <span class="font-semibold tracking-tight text-[15px] text-white">SessionGate</span>
+        <span class="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-zinc-400 border border-white/10 rounded bg-white/[0.03]">v0.1.2</span>
+      </a>
+      <nav class="hidden md:flex items-center gap-7 text-[13px] font-medium text-zinc-400">
+        <a href="../index.html#benchmark" class="hover:text-white transition-colors">Benchmark</a>
+        <a href="../index.html#architecture" class="hover:text-white transition-colors">Architecture</a>
+        <a href="../index.html#controls" class="hover:text-white transition-colors">Security Controls</a>
+        <a href="../blog.html" class="text-white">Research</a>
+      </nav>
+      <div class="flex items-center gap-2.5 text-[13px] shrink-0">
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 text-zinc-300 hover:text-white hover:border-white/20 bg-white/[0.02] transition-colors font-medium">GitHub Action</a>
+        <a href="../index.html#console"
+           class="inline-flex items-center px-3.5 py-1.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">Open Console</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="relative subtle-grid border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
+        <a href="../blog.html" class="inline-block mb-5 text-xs font-mono text-zinc-400 hover:text-white transition-colors">&larr; Back to Engineering Research</a>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>Engineering Research · Post #02 · SigV4 Proxy Hardening · Dec 2026</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
+          6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents
+        </h1>
+        <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-3xl">
+          Keeping raw STS credentials in broker memory solves the 239.1 second S3 cache window. It does not stop an agent from asking the proxy to mint a second set of credentials, disguising a bucket policy change as an upload, or tripping your own tripwires and taking CI down. These are the six failure classes we designed against, with the Go we used.
+        </p>
+
+        <div class="mt-10 grid grid-cols-2 lg:grid-cols-4 border border-white/[0.08] rounded-lg bg-[#111114] divide-x divide-y lg:divide-y-0 divide-white/[0.08]">
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Failure classes</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-white">6</div>
+            <div class="mt-1 text-xs text-zinc-400">Closed in proxy and linter</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">S3 subresources</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-emerald-400">20</div>
+            <div class="mt-1 text-xs text-zinc-400">?policy, ?acl and more, denied</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">S3 PUT buffering</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-white">0 B</div>
+            <div class="mt-1 text-xs text-zinc-400">UNSIGNED-PAYLOAD over TLS</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Fuzz executions</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-white">146,827+</div>
+            <div class="mt-1 text-xs text-zinc-400">On proxy parsers in CI</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 py-16 space-y-14">
+
+        <!-- 01 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">01 / Secondary credential minting</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">Holding the keys is not enough if the agent can ask AWS for new ones.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              In proxy mode the agent only holds an opaque <code>sgp_</code> token. But a proxy that forwards "any signed AWS call" will happily forward <code>sts:AssumeRole</code>, <code>ecr:GetAuthorizationToken</code>, <code>secretsmanager:GetSecretValue</code>, <code>ssm:GetParameter*</code> or <code>cognito-identity:GetCredentialsForIdentity</code>. The response is a fresh set of credentials, now in the agent's hands, and they survive <code>/kill</code>.
+            </p>
+            <p>
+              We close it twice. The Query endpoint table simply does not contain <code>sts</code> or <code>iam</code>, and a deny-list check rejects the action names that can mint or fetch secrets. The same list runs in <code>sessiongate-lint</code>, so a template that allows them fails the pull request before it ships.
+            </p>
+          </div>
+<pre class="codeblock"><span class="c">// internal/proxy: sts and iam are intentionally absent</span>
+func QueryServiceEndpoint(service, region string) (string, bool) {
+	switch strings.ToLower(service) {
+	case "ec2":        return fmt.Sprintf("https://ec2.%s.amazonaws.com/", region), true
+	case "monitoring": return fmt.Sprintf("https://monitoring.%s.amazonaws.com/", region), true
+	default:           return "", false
+	}
+}</pre>
+        </article>
+
+        <!-- 02 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">02 / S3 subresource disguise</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">PUT /bucket?policy uses the same verb as PutObject.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              S3's REST API picks the operation from the HTTP method plus a query-string subresource. A proxy that maps <code>PUT</code> to <code>s3:PutObject</code> and <code>GET</code> to <code>s3:GetObject</code> will misclassify <code>?policy</code>, <code>?acl</code>, <code>?lifecycle</code>, <code>?replication</code> or <code>?publicAccessBlock</code> as ordinary object traffic. Your cost and scope checks then approve a control-plane change.
+            </p>
+            <p>
+              We deny 20 such subresources before authorization or signing, and return a distinct error so the audit log says exactly what was attempted.
+            </p>
+          </div>
+<pre class="codeblock"><span class="c">// checked before AuthorizeS3 and before SigV4 signing</span>
+if proxy.HasDisallowedS3Subresource(r.URL.Query()) {
+	s.writeProxyAuthError(w, r, sessionID, requestID, sourceIP, sess.OIDCSub,
+		proxy.ErrS3SubresourceDenied)
+	return
+}</pre>
+        </article>
+
+        <!-- 03 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">03 / SSRF through target interpolation</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">Never let client input shape the upstream hostname.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              The proxy builds <code>https://&lt;bucket&gt;.s3.&lt;region&gt;.amazonaws.com/&lt;key&gt;</code> and then signs it with real credentials. If <code>region</code> or <code>bucket</code> come straight from the request, a value such as <code>attacker.example.com#</code> or one containing <code>@</code> changes where the signed request goes. You have built an authenticated SSRF gadget that also leaks a valid signature.
+            </p>
+            <p>
+              The fix is boring on purpose: strict patterns for region, bucket and action name, and closed <code>switch</code> tables for service endpoints instead of host templates.
+            </p>
+          </div>
+<pre class="codeblock">regionPattern = regexp.MustCompile(`^[a-z]{2}-[a-z-]+-\d+$`)
+bucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+actionPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{1,63}$`)</pre>
+        </article>
+
+        <!-- 04 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">04 / Big uploads and aws-chunked framing</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">Stream the body, and refuse the framing you cannot re-sign.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              There are two traps on S3 <code>PUT</code>. If you hash the body to sign it, you buffer the whole artifact, and a few concurrent jobs can exhaust the broker's memory. And if the SDK sends <code>Content-Encoding: aws-chunked</code> with a <code>STREAMING-*</code> payload hash, each chunk carries a signature made with credentials the client never had, so re-signing the outer request cannot work.
+            </p>
+            <p>
+              We reject chunked framing up front with a clear <code>400</code>, and stream everything else straight from the request body with <code>UNSIGNED-PAYLOAD</code> over HTTPS. Query and JSON bodies, which do need hashing, are capped at 256 KiB.
+            </p>
+          </div>
+<pre class="codeblock">if proxy.IsChunkedS3Upload(r) {
+	http.Error(w, `{"error":"aws-chunked not supported; use unsigned payload"}`, 400)
+	return
+}
+streamBody = r.Body                       <span class="c">// zero RAM buffering</span>
+payloadHash = awsclient.UnsignedPayload   <span class="c">// X-Amz-Content-Sha256: UNSIGNED-PAYLOAD</span>
+
+rawBody, err := io.ReadAll(io.LimitReader(r.Body, 256*1024)) <span class="c">// Query/JSON endpoints</span></pre>
+        </article>
+
+        <!-- 05 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">05 / Signing name vs IAM prefix</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">CloudWatch signs as monitoring but is authorized as cloudwatch.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              The SigV4 credential scope uses the service signing name, and IAM policies use the action prefix. They are not always the same string. CloudWatch Metrics is the classic case: requests go to <code>monitoring.&lt;region&gt;.amazonaws.com</code>, but the policy grants <code>cloudwatch:GetMetricData</code>.
+            </p>
+            <p>
+              If the proxy compares the signing name against policy actions, legitimate calls fail closed. The usual human response is to loosen the policy with a wildcard, which defeats the point. We normalize once, in one function, and test it.
+            </p>
+          </div>
+<pre class="codeblock">func IAMPrefixForService(service string) string {
+	switch strings.ToLower(strings.TrimSpace(service)) {
+	case "monitoring":
+		return "cloudwatch"
+	default:
+		return strings.ToLower(strings.TrimSpace(service))
+	}
+}</pre>
+        </article>
+
+        <!-- 06 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">06 / Tripwires that take down CI</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">Alert first, kill on opt-in, and use cost units for the hard ceiling.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              Auto-killing a session after a few consecutive <code>403</code>s, or after a burst of calls, sounds right on a whiteboard. In real pipelines both are normal. An S3 client without <code>s3:ListBucket</code> gets a <code>403</code> when it checks for a cache key that does not exist, and a parallel build legitimately fires dozens of reads in a couple of seconds. A security control that flakes CI gets ripped out, so we designed against that.
+            </p>
+            <p>
+              Tripwires therefore default to alert-only (10 consecutive 403s, or 60 calls in 5 seconds) and auto-kill is opt-in per session. The hard ceiling comes from deterministic weighted cost units, which do not depend on guessing what normal traffic looks like.
+            </p>
+          </div>
+<pre class="codeblock">func DefaultTripwireConfig() TripwireConfig {
+	return TripwireConfig{
+		MaxConsecutive403: 10,
+		BurstLimit:        60,
+		BurstWindow:       5 * time.Second,
+		AutoKill:          false, <span class="c">// opt in with tripwire_auto_kill</span>
+	}
+}
+<span class="c">// max_cost_units weights: reads 1, writes 5, ec2:RunInstances / bedrock:InvokeModel /
+// rds:CreateDBInstance 500, unknown actions fail high at 100.</span></pre>
+        </article>
+
+        <div class="prose-sg">
+          <p>
+            None of these are exotic. Each one comes from asking what a prompt-injected agent would try next, or what an honest pipeline would trip over. If you have seen a seventh path, we would like to hear about it.
+          </p>
+        </div>
+
+        <a href="./aws-s3-239s-sts-cache.html" class="block p-5 rounded-lg border border-white/[0.08] bg-[#111114] hover:border-white/20 transition-colors">
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Previous</div>
+          <div class="mt-1 text-sm font-semibold text-white">Post #01 · We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds</div>
+        </a>
+
+        <div class="p-6 rounded-lg border border-white/[0.08] bg-[#111114] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-semibold text-white">Try it and tell us where it breaks</div>
+            <div class="mt-1 text-xs text-zinc-400">Install the linter from GitHub Marketplace, or poke at the simulator.</div>
+          </div>
+          <div class="flex flex-wrap gap-3 text-sm">
+            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center px-4 py-2 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">Install v0.1.2</a>
+            <a href="../index.html#console"
+               class="inline-flex items-center px-4 py-2 rounded-md border border-white/15 bg-[#09090B] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Open simulator</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-[#09090B]">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
+      <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
+      <div class="flex flex-wrap items-center gap-5 font-mono">
+        <a href="../index.html" class="hover:text-zinc-300 transition-colors">Home</a>
+        <a href="../feed.xml" class="hover:text-zinc-300 transition-colors">RSS</a>
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
+        <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

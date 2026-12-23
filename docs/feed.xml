@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>SessionGate Engineering Research</title>
+    <link>https://lunmii.github.io/sessiongate-lint/blog.html</link>
+    <description>Empirical AWS IAM benchmarks and build notes from SessionGate.</description>
+    <language>en</language>
+    <atom:link href="https://lunmii.github.io/sessiongate-lint/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents</title>
+      <link>https://lunmii.github.io/sessiongate-lint/blog/sigv4-proxy-bypass-paths.html</link>
+      <guid isPermaLink="true">https://lunmii.github.io/sessiongate-lint/blog/sigv4-proxy-bypass-paths.html</guid>
+      <pubDate>Wed, 23 Dec 2026 08:00:00 +0000</pubDate>
+      <description>Credential minting through the proxy, S3 subresource disguise, SSRF via target interpolation, aws-chunked framing, signing-name drift, and tripwires that break CI.</description>
+    </item>
+    <item>
+      <title>We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds</title>
+      <link>https://lunmii.github.io/sessiongate-lint/blog/aws-s3-239s-sts-cache.html</link>
+      <guid isPermaLink="true">https://lunmii.github.io/sessiongate-lint/blog/aws-s3-239s-sts-cache.html</guid>
+      <pubDate>Tue, 22 Dec 2026 08:00:00 +0000</pubDate>
+      <description>After an inline IAM Deny, an already-warm S3 session kept returning 200 OK for 239.1 seconds in eu-north-1. Why the agent in proxy mode never holds AWS keys.</description>
+    </item>
+  </channel>
+</rss>
