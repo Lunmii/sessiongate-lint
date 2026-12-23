@@ -1,27 +1,20 @@
 <!DOCTYPE html>
 <html lang="en" class="dark scroll-smooth">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Engineering Research | SessionGate</title>
   <meta name="description" content="Empirical AWS IAM benchmarks and build notes from SessionGate. Every post comes from a live AWS measurement or a real hardening problem found while building." />
   <link rel="canonical" href="https://lunmii.github.io/sessiongate-lint/blog.html" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="alternate" type="application/rss+xml" title="SessionGate Engineering Research" href="./feed.xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
-          },
-        },
-      },
-    };
+    tailwind.config = { theme: { extend: { fontFamily: {
+      sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+      mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'] } } } };
   </script>
   <style>
     :root { color-scheme: dark; }
@@ -35,7 +28,6 @@
   </style>
 </head>
 <body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
-
   <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#09090B]/85 backdrop-blur-md">
     <div class="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
       <a href="./index.html" class="flex items-center gap-2.5 shrink-0">
@@ -60,7 +52,6 @@
       </div>
     </div>
   </header>
-
   <main>
     <section class="relative subtle-grid border-b border-white/[0.08]">
       <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
@@ -74,34 +65,18 @@
         <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-3xl">
           Every post comes from a live AWS measurement or a real hardening problem we hit while building SessionGate. Numbers where we have them, and the caveats where we do not.
         </p>
-        <div class="mt-7">
+        <div class="mt-7 flex flex-wrap gap-3">
           <a href="./feed.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Subscribe / RSS</a>
-          <button id="copy-rss-inline" type="button" class="ml-3 inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Copy RSS URL</button>
+          <button id="copy-rss-inline" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Copy RSS URL</button>
         </div>
       </div>
     </section>
 
     <section class="border-b border-white/[0.08]">
       <div class="max-w-4xl mx-auto px-5 sm:px-6 py-14 space-y-5">
-
-        <a href="./blog/sigv4-proxy-bypass-paths.html" class="block p-6 rounded-lg border border-white/[0.08] bg-[#111114] hover:border-white/20 transition-colors">
-          <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">NEW</span>
-            <span class="text-zinc-500">Dec 27, 2026</span>
-            <span class="text-zinc-500">·</span>
-            <span class="text-zinc-400 uppercase tracking-wider">Architecture · SigV4 proxy</span>
-          </div>
-          <h2 class="mt-3 text-xl font-semibold tracking-[-0.02em] text-white">6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents</h2>
-          <p class="mt-2 text-sm text-zinc-400 leading-relaxed">Credential minting through the proxy, S3 subresource disguise, SSRF via target interpolation, aws-chunked framing, signing-name drift, and tripwires that break CI.</p>
-          <div class="mt-4 flex flex-wrap gap-2 text-xs font-mono text-zinc-300">
-            <span class="px-2 py-1 rounded border border-white/10 bg-white/[0.03]">6 failure classes</span>
-            <span class="px-2 py-1 rounded border border-white/10 bg-white/[0.03]">20 S3 subresources blocked</span>
-            <span class="px-2 py-1 rounded border border-white/10 bg-white/[0.03]">0 B S3 PUT buffer</span>
-          </div>
-        </a>
-
         <a href="./blog/aws-s3-239s-sts-cache.html" class="block p-6 rounded-lg border border-white/[0.08] bg-[#111114] hover:border-white/20 transition-colors">
           <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            
             <span class="text-zinc-500">Dec 22, 2026</span>
             <span class="text-zinc-500">·</span>
             <span class="text-zinc-400 uppercase tracking-wider">Benchmark · eu-north-1</span>
@@ -114,17 +89,16 @@
             <span class="px-2 py-1 rounded border border-white/10 bg-white/[0.03]">&lt;10ms local proxy cutoff</span>
           </div>
         </a>
-
+        
         <div class="p-6 rounded-lg border border-dashed border-white/15 bg-transparent">
           <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Up next in the lab</div>
           <p class="mt-2 text-sm text-zinc-400 leading-relaxed">
-            Does the warm-cache window repeat on DynamoDB, CloudWatch Logs and EC2? We are re-running the eu-north-1 probe across more services. Also in the queue: why PostgreSQL LISTEN/NOTIFY alone can miss kill events, and the overlap poll that fixes it.
+            Does the warm-cache window repeat on DynamoDB, CloudWatch Logs and EC2? We are re-running the eu-north-1 probe across more services, including a test that revokes by session tag instead of by user id.
           </p>
         </div>
       </div>
     </section>
   </main>
-
   <footer class="bg-[#09090B]">
     <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
       <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
