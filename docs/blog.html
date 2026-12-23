@@ -75,7 +75,8 @@
           Every post comes from a live AWS measurement or a real hardening problem we hit while building SessionGate. Numbers where we have them, and the caveats where we do not.
         </p>
         <div class="mt-7">
-          <a href="./feed.xml" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">RSS feed</a>
+          <a href="./feed.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Subscribe / RSS</a>
+          <button id="copy-rss-inline" type="button" class="ml-3 inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Copy RSS URL</button>
         </div>
       </div>
     </section>
@@ -86,7 +87,7 @@
         <a href="./blog/sigv4-proxy-bypass-paths.html" class="block p-6 rounded-lg border border-white/[0.08] bg-[#111114] hover:border-white/20 transition-colors">
           <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">NEW</span>
-            <span class="text-zinc-500">Dec 25, 2026</span>
+            <span class="text-zinc-500">Dec 27, 2026</span>
             <span class="text-zinc-500">·</span>
             <span class="text-zinc-400 uppercase tracking-wider">Architecture · SigV4 proxy</span>
           </div>
@@ -101,7 +102,7 @@
 
         <a href="./blog/aws-s3-239s-sts-cache.html" class="block p-6 rounded-lg border border-white/[0.08] bg-[#111114] hover:border-white/20 transition-colors">
           <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span class="text-zinc-500">Dec 20, 2026</span>
+            <span class="text-zinc-500">Dec 22, 2026</span>
             <span class="text-zinc-500">·</span>
             <span class="text-zinc-400 uppercase tracking-wider">Benchmark · eu-north-1</span>
           </div>
@@ -129,11 +130,24 @@
       <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
       <div class="flex flex-wrap items-center gap-5 font-mono">
         <a href="./index.html" class="hover:text-zinc-300 transition-colors">Home</a>
-        <a href="./feed.xml" class="hover:text-zinc-300 transition-colors">RSS</a>
+        <a href="./feed.html" class="hover:text-zinc-300 transition-colors">RSS</a>
         <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
         <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
       </div>
     </div>
   </footer>
+  <script>
+    (function () {
+      var b = document.getElementById("copy-rss-inline");
+      if (!b) return;
+      var url = "https://lunmii.github.io/sessiongate-lint/feed.xml";
+      b.addEventListener("click", function () {
+        function done() { b.textContent = "Copied \u2713"; setTimeout(function () { b.textContent = "Copy RSS URL"; }, 2000); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(done, function () { window.prompt("Copy this:", url); });
+        } else { window.prompt("Copy this:", url); }
+      });
+    })();
+  </script>
 </body>
 </html>
