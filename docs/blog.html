@@ -57,7 +57,7 @@
       <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>Engineering Research · AWS IAM &amp; Agent Containment</span>
+          <span>Engineering Research Â· AWS IAM &amp; Agent Containment</span>
         </div>
         <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
           Empirical AWS IAM benchmarks and build notes.
@@ -66,8 +66,8 @@
           Every post comes from a live AWS measurement or a real hardening problem we hit while building SessionGate. Numbers where we have them, and the caveats where we do not.
         </p>
         <div class="mt-7 flex flex-wrap gap-3">
-          <a href="./feed.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Subscribe / RSS</a>
-          <button id="copy-rss-inline" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Copy RSS URL</button>
+          <a href="./feed.xml" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">RSS feed</a>
+          
         </div>
       </div>
     </section>
@@ -78,7 +78,7 @@
           <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
             
             <span class="text-zinc-500">Dec 22, 2026</span>
-            <span class="text-zinc-500">·</span>
+            <span class="text-zinc-500">Â·</span>
             <span class="text-zinc-400 uppercase tracking-wider">Benchmark · eu-north-1</span>
           </div>
           <h2 class="mt-3 text-xl font-semibold tracking-[-0.02em] text-white">We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds</h2>
@@ -91,20 +91,18 @@
         </a>
         
         <div class="p-6 rounded-lg border border-dashed border-white/15 bg-transparent">
-          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Up next in the lab</div>
-          <p class="mt-2 text-sm text-zinc-400 leading-relaxed">
-            Does the warm-cache window repeat on DynamoDB, CloudWatch Logs and EC2? We are re-running the eu-north-1 probe across more services, including a test that revokes by session tag instead of by user id.
-          </p>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Next Article · Drops Dec 27, 2026</div>
+          <div class="mt-2 text-base font-semibold text-white">6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents</div>
         </div>
       </div>
     </section>
   </main>
   <footer class="bg-[#09090B]">
     <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
-      <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
+      <div><span class="text-zinc-300 font-medium">SessionGate</span> Â· Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
       <div class="flex flex-wrap items-center gap-5 font-mono">
         <a href="./index.html" class="hover:text-zinc-300 transition-colors">Home</a>
-        <a href="./feed.html" class="hover:text-zinc-300 transition-colors">RSS</a>
+        <a href="./feed.xml" class="hover:text-zinc-300 transition-colors">RSS</a>
         <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
         <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
       </div>

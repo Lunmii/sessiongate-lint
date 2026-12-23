@@ -5,24 +5,26 @@
       "number": "02",
       "title": "6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents",
       "summary": "Credential minting through the proxy, S3 subresource disguise, SSRF via target interpolation, aws-chunked framing, signing-name drift, and tripwires that break CI.",
+      "publish_date": "2026-12-27",
       "display_date": "Dec 27, 2026",
       "rfc822_date": "Sun, 27 Dec 2026 08:00:00 +0000",
       "category": "Architecture · SigV4 proxy",
       "is_new": true,
       "pills": ["6 failure classes", "20 S3 subresources blocked", "0 B S3 PUT buffer"],
-      "published": false
+      "enabled": true
     },
     {
       "slug": "aws-s3-239s-sts-cache",
       "number": "01",
       "title": "We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds",
       "summary": "After an inline IAM Deny, an already-warm S3 session kept returning 200 OK for almost four minutes. Why the agent in proxy mode never holds AWS keys.",
+      "publish_date": "2026-12-22",
       "display_date": "Dec 22, 2026",
       "rfc822_date": "Tue, 22 Dec 2026 08:00:00 +0000",
       "category": "Benchmark · eu-north-1",
       "is_new": false,
       "pills": ["239.1s warm S3 cache", "44 calls after Deny", "<10ms local proxy cutoff"],
-      "published": true
+      "enabled": true
     }
   ]
 }

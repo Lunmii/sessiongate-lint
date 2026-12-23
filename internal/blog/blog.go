@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+	"time"
 )
 
 const (
@@ -41,7 +42,8 @@ type PostMeta struct {
 	Category    string   `json:"category"`
 	IsNew       bool     `json:"is_new"`
 	Pills       []string `json:"pills"`
-	Published   bool     `json:"published"`
+	PublishDate string   `json:"publish_date"`
+	Enabled     bool     `json:"enabled"`
 }
 
 // Manifest is the author-controlled list of posts, newest first.
@@ -67,6 +69,9 @@ func LoadManifest(root string) (*Manifest, error) {
 		if seen[p.Slug] {
 			return nil, fmt.Errorf("blog: duplicate slug %q", p.Slug)
 		}
+		if !datePattern.MatchString(p.PublishDate) {
+			return nil, fmt.Errorf("blog: %q needs publish_date as YYYY-MM-DD", p.Slug)
+		}
 		seen[p.Slug] = true
 	}
 	return &m, nil
@@ -83,7 +88,8 @@ func SaveManifest(root string, m *Manifest) error {
 }
 
 // SetPublished flips the switch for one post and rebuilds docs/.
-func SetPublished(root, slug string, published bool) error {
+// SetEnabled is the manual override: false pulls a post even after its publish date.
+func SetEnabled(root, slug string, enabled bool) error {
 	m, err := LoadManifest(root)
 	if err != nil {
 		return err
@@ -91,7 +97,7 @@ func SetPublished(root, slug string, published bool) error {
 	found := false
 	for i := range m.Posts {
 		if m.Posts[i].Slug == slug {
-			m.Posts[i].Published = published
+			m.Posts[i].Enabled = enabled
 			found = true
 		}
 	}
@@ -139,14 +145,14 @@ func adjacentNav(live []PostMeta, i int) string {
 		n := live[i-1]
 		fmt.Fprintf(&b, `<a href="./%s.html" class="block p-5 rounded-lg border border-emerald-500/20 bg-[#111114] hover:border-emerald-500/40 transition-colors">`+
 			`<div class="text-xs font-mono uppercase tracking-wider text-emerald-400">Next in Research</div>`+
-			`<div class="mt-1 text-sm font-semibold text-white">Post #%s · %s &rarr;</div></a>`,
+			`<div class="mt-1 text-sm font-semibold text-white">Post #%s Â· %s &rarr;</div></a>`,
 			n.Slug, escapeHTML(n.Number), escapeHTML(n.Title))
 	}
 	if i+1 < len(live) {
 		p := live[i+1]
 		fmt.Fprintf(&b, `<a href="./%s.html" class="block p-5 rounded-lg border border-white/[0.08] bg-[#111114] hover:border-white/20 transition-colors">`+
 			`<div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Previous</div>`+
-			`<div class="mt-1 text-sm font-semibold text-white">Post #%s · %s</div></a>`,
+			`<div class="mt-1 text-sm font-semibold text-white">Post #%s Â· %s</div></a>`,
 			p.Slug, escapeHTML(p.Number), escapeHTML(p.Title))
 	}
 	if b.Len() == 0 {
@@ -165,23 +171,35 @@ func injectNav(src, nav string) (string, error) {
 }
 
 // BuildSite regenerates docs/ from the manifest and the master post sources.
-func BuildSite(root string) error {
+// BuildSite builds the site as of the current UTC date.
+func BuildSite(root string) error { return BuildSiteAt(root, time.Now().UTC()) }
+
+// BuildSiteAt builds the site as of the given date: a post is live once its publish_date has
+// arrived (and it is enabled); the earliest future post is shown only as "Next Article".
+func BuildSiteAt(root string, now time.Time) error {
 	m, err := LoadManifest(root)
 	if err != nil {
 		return err
 	}
+	today := now.UTC().Format("2006-01-02")
+	var next *PostMeta
 	var live []PostMeta
 	for _, p := range m.Posts {
-		if p.Published {
+		if isLive(p, today) {
 			live = append(live, p)
 		}
 	}
 
+	for i := range m.Posts {
+		if p := m.Posts[i]; p.Enabled && p.PublishDate > today && (next == nil || p.PublishDate < next.PublishDate) {
+			next = &m.Posts[i]
+		}
+	}
 	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(docsBlogRel)), 0o755); err != nil { // #nosec G301 -- public site dir
 		return err
 	}
 	for _, p := range m.Posts {
-		if p.Published {
+		if isLive(p, today) {
 			continue
 		}
 		out := filepath.Join(root, filepath.FromSlash(docsBlogRel), p.Slug+".html")
@@ -210,13 +228,14 @@ func BuildSite(root string) error {
 
 	data := struct {
 		Live    []PostMeta
+		Next    *PostMeta
 		FeedURL string
-	}{Live: live, FeedURL: siteBase + "/feed.xml"}
+	}{Live: live, Next: next, FeedURL: siteBase + "/feed.xml"}
 
 	if err := renderTo(filepath.Join(root, "docs", "blog.html"), hubTmpl, data); err != nil {
 		return err
 	}
-	if err := renderTo(filepath.Join(root, "docs", "feed.html"), subscribeTmpl, data); err != nil {
+	if err := os.Remove(filepath.Join(root, "docs", "feed.html")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return os.WriteFile(filepath.Join(root, "docs", "feed.xml"), []byte(buildFeedXML(live)), 0o644) // #nosec G306 -- public feed
@@ -224,7 +243,7 @@ func BuildSite(root string) error {
 
 func buildFeedXML(live []PostMeta) string {
 	var b strings.Builder
-	b.WriteString(feedXMLProlog)
+	b.WriteString(xslProlog)
 	b.WriteString("<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n  <channel>\n")
 	b.WriteString("    <title>SessionGate Engineering Research</title>\n")
 	b.WriteString("    <link>" + siteBase + "/blog.html</link>\n")
@@ -305,10 +324,10 @@ const sharedHeader = `<header class="sticky top-0 z-40 border-b border-white/[0.
 
 const sharedFooter = `<footer class="bg-[#09090B]">
     <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
-      <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
+      <div><span class="text-zinc-300 font-medium">SessionGate</span> Â· Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
       <div class="flex flex-wrap items-center gap-5 font-mono">
         <a href="./index.html" class="hover:text-zinc-300 transition-colors">Home</a>
-        <a href="./feed.html" class="hover:text-zinc-300 transition-colors">RSS</a>
+        <a href="./feed.xml" class="hover:text-zinc-300 transition-colors">RSS</a>
         <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
         <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
       </div>
@@ -319,7 +338,7 @@ const cardTmpl = `{{define "card"}}<a href="./blog/{{.Slug}}.html" class="block 
           <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
             {{if .IsNew}}<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">NEW</span>{{end}}
             <span class="text-zinc-500">{{esc .DisplayDate}}</span>
-            <span class="text-zinc-500">·</span>
+            <span class="text-zinc-500">Â·</span>
             <span class="text-zinc-400 uppercase tracking-wider">{{esc .Category}}</span>
           </div>
           <h2 class="mt-3 text-xl font-semibold tracking-[-0.02em] text-white">{{esc .Title}}</h2>
@@ -344,7 +363,7 @@ var hubTmpl = template.Must(template.New("hub").Funcs(funcs).Parse(cardTmpl + `<
       <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>Engineering Research · AWS IAM &amp; Agent Containment</span>
+          <span>Engineering Research Â· AWS IAM &amp; Agent Containment</span>
         </div>
         <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
           Empirical AWS IAM benchmarks and build notes.
@@ -353,8 +372,8 @@ var hubTmpl = template.Must(template.New("hub").Funcs(funcs).Parse(cardTmpl + `<
           Every post comes from a live AWS measurement or a real hardening problem we hit while building SessionGate. Numbers where we have them, and the caveats where we do not.
         </p>
         <div class="mt-7 flex flex-wrap gap-3">
-          <a href="./feed.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Subscribe / RSS</a>
-          <button id="copy-rss-inline" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Copy RSS URL</button>
+          <a href="./feed.xml" class="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-white/15 bg-[#111114] text-sm text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">RSS feed</a>
+          
         </div>
       </div>
     </section>
@@ -363,12 +382,10 @@ var hubTmpl = template.Must(template.New("hub").Funcs(funcs).Parse(cardTmpl + `<
       <div class="max-w-4xl mx-auto px-5 sm:px-6 py-14 space-y-5">
         {{range .Live}}{{template "card" .}}
         {{else}}<p class="text-sm text-zinc-400">First post coming soon.</p>{{end}}
-        <div class="p-6 rounded-lg border border-dashed border-white/15 bg-transparent">
-          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Up next in the lab</div>
-          <p class="mt-2 text-sm text-zinc-400 leading-relaxed">
-            Does the warm-cache window repeat on DynamoDB, CloudWatch Logs and EC2? We are re-running the eu-north-1 probe across more services, including a test that revokes by session tag instead of by user id.
-          </p>
-        </div>
+        {{if .Next}}<div class="p-6 rounded-lg border border-dashed border-white/15 bg-transparent">
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Next Article · Drops {{esc .Next.DisplayDate}}</div>
+          <div class="mt-2 text-base font-semibold text-white">{{esc .Next.Title}}</div>
+        </div>{{end}}
       </div>
     </section>
   </main>
@@ -390,78 +407,11 @@ var hubTmpl = template.Must(template.New("hub").Funcs(funcs).Parse(cardTmpl + `<
 </html>
 `))
 
-var subscribeTmpl = template.Must(template.New("subscribe").Funcs(funcs).Parse(cardTmpl + `<!DOCTYPE html>
-<html lang="en" class="dark scroll-smooth">
-<head>
-  <title>Subscribe | SessionGate Engineering Research</title>
-  <meta name="description" content="Subscribe to SessionGate Engineering Research via RSS, Slack, Feedly or Inoreader. No account or browser extension required." />
-  <link rel="canonical" href="https://lunmii.github.io/sessiongate-lint/feed.html" />
-  ` + sharedHead + `
-</head>
-<body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
-  ` + sharedHeader + `
-  <main>
-    <section class="relative subtle-grid border-b border-white/[0.08]">
-      <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
-        <a href="./blog.html" class="inline-block mb-5 text-xs font-mono text-zinc-400 hover:text-white transition-colors">&larr; Back to Engineering Research</a>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>RSS 2.0 Web Feed · No Account Required</span>
-        </div>
-        <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
-          Subscribe to SessionGate Engineering Research.
-        </h1>
-        <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-3xl">
-          Follow new AWS IAM benchmarks and SigV4 proxy hardening notes in Slack or your favorite RSS reader. No browser extension needed.
-        </p>
+var datePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
-        <div class="mt-8 p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
-          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">RSS feed URL</div>
-          <div class="mt-3 flex flex-col sm:flex-row gap-3">
-            <input id="feed-url" readonly value="{{.FeedURL}}"
-                   class="flex-1 px-3 py-2.5 rounded-md bg-[#09090B] border border-white/10 text-zinc-200 font-mono text-xs focus:outline-none focus:border-white/30" />
-            <button id="copy-rss-btn" type="button"
-                    class="px-4 py-2.5 rounded-md bg-white text-zinc-950 text-sm font-medium hover:bg-zinc-200 transition-colors">Copy Feed URL</button>
-          </div>
-          <div class="mt-4 flex flex-wrap gap-3 text-sm">
-            <button id="copy-slack-btn" type="button"
-                    class="px-3.5 py-2 rounded-md border border-white/15 bg-[#09090B] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Copy Slack Command</button>
-            <a href="https://feedly.com/i/subscription/feed%2Fhttps%3A%2F%2Flunmii.github.io%2Fsessiongate-lint%2Ffeed.xml" target="_blank" rel="noopener noreferrer"
-               class="px-3.5 py-2 rounded-md border border-white/15 bg-[#09090B] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Open in Feedly &nearr;</a>
-            <a href="https://www.inoreader.com/?add_feed=https%3A%2F%2Flunmii.github.io%2Fsessiongate-lint%2Ffeed.xml" target="_blank" rel="noopener noreferrer"
-               class="px-3.5 py-2 rounded-md border border-white/15 bg-[#09090B] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Open in Inoreader &nearr;</a>
-          </div>
-        </div>
-      </div>
-    </section>
+const xslProlog = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?xml-stylesheet type=\"text/xsl\" href=\"./feed.xsl\"?>\n"
 
-    <section class="border-b border-white/[0.08]">
-      <div class="max-w-4xl mx-auto px-5 sm:px-6 py-14 space-y-5">
-        <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">In the feed</div>
-        {{range .Live}}{{template "card" .}}
-        {{else}}<p class="text-sm text-zinc-400">First post coming soon.</p>{{end}}
-      </div>
-    </section>
-  </main>
-  ` + sharedFooter + `
-  <script>
-    (function () {
-      function wire(id, text, doneLabel) {
-        var btn = document.getElementById(id);
-        if (!btn) return;
-        var original = btn.textContent;
-        btn.addEventListener("click", function () {
-          function done() { btn.textContent = doneLabel; setTimeout(function () { btn.textContent = original; }, 2000); }
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(done, function () { window.prompt("Copy this:", text); });
-          } else { window.prompt("Copy this:", text); }
-        });
-      }
-      var url = "{{.FeedURL}}";
-      wire("copy-rss-btn", url, "Copied \u2713");
-      wire("copy-slack-btn", "/feed subscribe " + url, "Slack Command Copied \u2713");
-    })();
-  </script>
-</body>
-</html>
-`))
+// isLive reports whether a post is enabled and its publish date (UTC, YYYY-MM-DD) has arrived.
+func isLive(p PostMeta, today string) bool {
+	return p.Enabled && p.PublishDate <= today
+}

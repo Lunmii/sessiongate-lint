@@ -1,0 +1,38 @@
+name: Blog auto-publish
+
+# Posts in blog/posts.json go live on their publish_date. This rebuilds docs/ every day
+# and commits the result, so nobody has to run anything on the day.
+on:
+  schedule:
+    - cron: "5 0,8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Rebuild site for today's date
+        run: go run ./cmd/blogctl -build
+
+      - name: Commit and push if anything changed
+        run: |
+          if [ -n "$(git status --porcelain docs/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/
+            git commit -m "chore(blog): auto-publish scheduled research post"
+            git push
+          else
+            echo "Nothing to publish today."
+          fi
