@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds | SessionGate</title>
+  <meta name="description" content="A live eu-north-1 benchmark: warm S3 STS sessions kept returning 200 OK for 239.1 seconds after an inline IAM Deny. Why the agent never holds AWS keys in SessionGate proxy mode." />
+  <link rel="canonical" href="https://lunmii.github.io/sessiongate-lint/blog/aws-s3-239s-sts-cache.html" />
+  <link rel="alternate" type="application/rss+xml" title="SessionGate Engineering Research" href="../feed.xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background-color: #09090B;
+      color: #FAFAFA;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .subtle-grid {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .prose-sg p { color: #A1A1AA; line-height: 1.75; font-size: 15px; }
+    .prose-sg p + p { margin-top: 1rem; }
+    .prose-sg strong { color: #E4E4E7; font-weight: 500; }
+    .prose-sg code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #E4E4E7; background: rgba(255,255,255,0.05); padding: 1px 5px; border-radius: 4px; }
+    @keyframes subtleFlow { to { stroke-dashoffset: -24; } }
+    .signal-path { stroke-dasharray: 4 4; animation: subtleFlow 1.4s linear infinite; }
+    @media (prefers-reduced-motion: reduce) { .signal-path { animation: none !important; } }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#09090B]/85 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
+      <a href="../index.html" class="flex items-center gap-2.5 shrink-0">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.25" y="2.25" width="19.5" height="19.5" rx="4.5" stroke="#E4E4E7" stroke-width="1.5"/>
+          <path d="M8 8.5V15.5M16 8.5V15.5M8 12H16" stroke="#10B981" stroke-width="1.75" stroke-linecap="square"/>
+        </svg>
+        <span class="font-semibold tracking-tight text-[15px] text-white">SessionGate</span>
+        <span class="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-zinc-400 border border-white/10 rounded bg-white/[0.03]">v0.1.2</span>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-7 text-[13px] font-medium text-zinc-400">
+        <a href="../index.html#benchmark" class="hover:text-white transition-colors">Benchmark</a>
+        <a href="../index.html#architecture" class="hover:text-white transition-colors">Architecture</a>
+        <a href="../index.html#controls" class="hover:text-white transition-colors">Security Controls</a>
+        <a href="../blog.html" class="text-white">Research</a>
+      </nav>
+
+      <div class="flex items-center gap-2.5 text-[13px] shrink-0">
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 text-zinc-300 hover:text-white hover:border-white/20 bg-white/[0.02] transition-colors font-medium">
+          GitHub Action
+        </a>
+        <a href="../index.html#console"
+           class="inline-flex items-center px-3.5 py-1.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">
+          Open Console
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Title -->
+    <section class="relative subtle-grid border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
+        <a href="../blog.html" class="inline-block mb-5 text-xs font-mono text-zinc-400 hover:text-white transition-colors">&larr; Back to Engineering Research</a>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>Engineering Research Â· AWS IAM &amp; Agent Containment Â· Dec 22, 2026</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
+          We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds
+        </h1>
+        <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-3xl">
+          An inline IAM Deny stopped fresh <code class="font-mono text-zinc-200">AssumeRole</code> calls in 27.2 seconds. An already-warm S3 session kept working for almost four minutes. Here is the data, what it means for AI agents, and why the agent in SessionGate never holds AWS keys in the first place.
+        </p>
+
+        <div class="mt-10 grid grid-cols-2 lg:grid-cols-4 border border-white/[0.08] rounded-lg bg-[#111114] divide-x divide-y lg:divide-y-0 divide-white/[0.08]">
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Warm S3 session</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-red-400">239.1s</div>
+            <div class="mt-1 text-xs text-zinc-400">44 consecutive 200 OK after Deny</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Fresh AssumeRole</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-white">27.2s</div>
+            <div class="mt-1 text-xs text-zinc-400">Denied after the policy landed</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Local proxy cutoff</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-emerald-400">&lt;10ms</div>
+            <div class="mt-1 text-xs text-zinc-400">Replica that handles /kill</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Raw keys on agent</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-white">0</div>
+            <div class="mt-1 text-xs text-zinc-400">Only an opaque sgp_ token</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 01 -->
+    <section class="border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 py-16">
+        <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">01 / What we measured</div>
+        <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">Revoking a role is not the same as revoking a session.</h2>
+
+        <div class="prose-sg mt-6">
+          <p>
+            The common mental model for AI agents on AWS is simple: issue 15 minute STS credentials, and if the agent misbehaves, attach an inline <code>Deny</code> to the role. Done.
+          </p>
+          <p>
+            STS credentials are stateless bearer tokens, and AWS data planes cache authorization decisions for latency and availability. So we measured it. In <code>eu-north-1</code> we polled a canary object with <code>s3:HeadObject</code> and <code>s3:GetObject</code> using a SigV4 probe, then attached an inline Deny conditioned on <code>aws:userid</code> to the role while the session was active.
+          </p>
+          <p>
+            <strong>Fresh <code>sts:AssumeRole</code> calls were denied after 27.2 seconds. The already-warm S3 session returned 200 OK for 239.1 seconds, 44 consecutive requests</strong>, before flipping to 403. We saw no resurrection after the flip.
+          </p>
+          <p>
+            For a human, four minutes is an annoyance. For an agent making thousands of calls per minute, it is a long window. It is also much shorter than waiting for a billing alert, which follows AWS cost data on the order of hours.
+          </p>
+        </div>
+
+        <div class="mt-8 rounded-lg border border-white/[0.08] bg-[#111114] p-6 space-y-5">
+          <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
+            <span class="text-xs font-mono uppercase tracking-wider text-zinc-400">Time until a revoked session stops working</span>
+            <span class="text-xs font-mono text-zinc-500">eu-north-1 Â· measured</span>
+          </div>
+          <div class="space-y-4 text-xs font-mono">
+            <div>
+              <div class="flex justify-between mb-1.5"><span class="text-zinc-300">Billing / FinOps alert (hourly cadence, typical)</span><span class="text-zinc-400">~1,800s+</span></div>
+              <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden"><div class="h-full bg-zinc-500 rounded" style="width: 100%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5"><span class="text-zinc-300">Warm S3 session after IAM Deny</span><span class="text-red-400">239.1s</span></div>
+              <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden"><div class="h-full bg-red-500/80 rounded" style="width: 68%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5"><span class="text-zinc-300">Fresh AssumeRole after IAM Deny</span><span class="text-zinc-300">27.2s</span></div>
+              <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden"><div class="h-full bg-zinc-400 rounded" style="width: 18%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1.5"><span class="text-white font-medium">SessionGate proxy, local replica</span><span class="text-emerald-400 font-semibold">&lt;10ms</span></div>
+              <div class="h-2 w-full rounded bg-zinc-800/80 overflow-hidden"><div class="h-full bg-emerald-500 rounded" style="width: 2%"></div></div>
+            </div>
+          </div>
+          <p class="pt-2 border-t border-white/[0.06] text-xs text-zinc-500">
+            Qualification: the &lt;10ms figure applies to the proxy replica that handles <code class="font-mono text-zinc-400">/kill</code>. Other replicas converge through PostgreSQL <code class="font-mono text-zinc-400">LISTEN/NOTIFY</code> backed by a 2 second overlap poll. Bar widths are illustrative, not to scale.
+          </p>
+        </div>
+
+        <div class="mt-6 p-4 rounded-md border border-white/[0.08] bg-[#111114] font-mono text-xs text-zinc-300">
+          <div class="text-zinc-500 mb-1"># Reproduce in your own sandbox account</div>
+          <div>./bin/probe -mode sigv4 -region eu-north-1 \</div>
+          <div class="pl-4">-bucket &lt;canary-bucket&gt; -key telemetry/canary.txt</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 02 -->
+    <section class="border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 py-16">
+        <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">02 / The obvious objection</div>
+        <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">Why can't a compromised agent just go around the proxy over the internet?</h2>
+
+        <div class="prose-sg mt-6">
+          <p>
+            Fair question, and one a security reviewer raised with us directly. A proxy only helps if the workload has no other path to AWS. If the agent holds working AWS keys and has internet access, it can skip the proxy entirely.
+          </p>
+          <p>
+            <strong>In proxy mode the agent never receives AWS credentials.</strong> The broker exchanges the GitHub OIDC token for STS credentials and keeps those keys in server memory only. The agent gets an opaque <code>sgp_</code> bearer token that AWS itself will not accept. With full internet access, the agent still has nothing to present to <code>*.amazonaws.com</code>.
+          </p>
+          <p>
+            The remaining question is whether the agent can ask the proxy to mint something it can carry away. We close that too. Credential-minting calls such as <code>sts:AssumeRole</code>, <code>iam:*</code>, <code>ecr:GetAuthorizationToken</code>, <code>secretsmanager:GetSecretValue</code> and <code>ssm:GetParameter*</code> are denied at the proxy, and S3 subresource requests like <code>?policy</code> and <code>?acl</code> cannot masquerade as an ordinary object write.
+          </p>
+        </div>
+
+        <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-lg border border-white/[0.08] bg-[#111114] p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-red-400 mb-3">Typical OIDC to IAM role</div>
+            <svg viewBox="0 0 360 150" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg" aria-label="Agent holds ASIA keys and calls AWS directly">
+              <defs>
+                <marker id="a-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#EF4444"/></marker>
+              </defs>
+              <rect x="8" y="40" width="130" height="70" rx="6" fill="#09090B" stroke="#27272A"/>
+              <text x="20" y="64" fill="#FAFAFA" font-family="JetBrains Mono" font-size="10" font-weight="600">AGENT</text>
+              <text x="20" y="82" fill="#F87171" font-family="JetBrains Mono" font-size="9.5">holds ASIA... keys</text>
+              <text x="20" y="98" fill="#71717A" font-family="JetBrains Mono" font-size="9.5">internet access</text>
+              <rect x="226" y="40" width="126" height="70" rx="6" fill="#09090B" stroke="#27272A"/>
+              <text x="238" y="64" fill="#FAFAFA" font-family="JetBrains Mono" font-size="10" font-weight="600">AWS APIs</text>
+              <text x="238" y="82" fill="#A1A1AA" font-family="JetBrains Mono" font-size="9.5">S3 Â· EC2 Â· Bedrock</text>
+              <line x1="138" y1="75" x2="222" y2="75" stroke="#EF4444" stroke-width="1.75" class="signal-path" marker-end="url(#a-red)"/>
+              <text x="146" y="66" fill="#F87171" font-family="JetBrains Mono" font-size="9">direct, no gate</text>
+            </svg>
+            <p class="mt-3 text-xs text-zinc-400 leading-relaxed">Revocation depends on AWS cache expiry (up to 239.1s measured on S3). There is no per-run kill switch.</p>
+          </div>
+
+          <div class="rounded-lg border border-emerald-500/20 bg-[#111114] p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-emerald-400 mb-3">SessionGate proxy mode</div>
+            <svg viewBox="0 0 360 150" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg" aria-label="Agent holds only an sgp token; broker holds STS keys in RAM">
+              <defs>
+                <marker id="a-grn" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#10B981"/></marker>
+                <marker id="a-mut" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#52525B"/></marker>
+              </defs>
+              <rect x="4" y="40" width="96" height="70" rx="6" fill="#09090B" stroke="#27272A"/>
+              <text x="14" y="64" fill="#FAFAFA" font-family="JetBrains Mono" font-size="10" font-weight="600">AGENT</text>
+              <text x="14" y="82" fill="#34D399" font-family="JetBrains Mono" font-size="9.5">sgp_ token</text>
+              <text x="14" y="98" fill="#71717A" font-family="JetBrains Mono" font-size="9.5">no AWS keys</text>
+              <rect x="128" y="30" width="104" height="90" rx="6" fill="#09090B" stroke="#3F3F46"/>
+              <text x="138" y="52" fill="#10B981" font-family="JetBrains Mono" font-size="10" font-weight="600">BROKER</text>
+              <text x="138" y="70" fill="#E4E4E7" font-family="JetBrains Mono" font-size="9.5">STS keys in RAM</text>
+              <text x="138" y="86" fill="#A1A1AA" font-family="JetBrains Mono" font-size="9.5">re-signs SigV4</text>
+              <text x="138" y="102" fill="#A1A1AA" font-family="JetBrains Mono" font-size="9.5">kill / budget</text>
+              <rect x="262" y="40" width="92" height="70" rx="6" fill="#09090B" stroke="#27272A"/>
+              <text x="272" y="64" fill="#FAFAFA" font-family="JetBrains Mono" font-size="10" font-weight="600">AWS</text>
+              <text x="272" y="82" fill="#A1A1AA" font-family="JetBrains Mono" font-size="9.5">scoped session</text>
+              <line x1="100" y1="75" x2="126" y2="75" stroke="#10B981" stroke-width="1.75" class="signal-path" marker-end="url(#a-grn)"/>
+              <line x1="232" y1="75" x2="260" y2="75" stroke="#10B981" stroke-width="1.75" class="signal-path" marker-end="url(#a-grn)"/>
+              <path d="M52 112 C 52 142, 300 142, 300 112" stroke="#52525B" stroke-width="1.25" fill="none" stroke-dasharray="3 3" marker-end="url(#a-mut)"/>
+              <text x="118" y="143" fill="#71717A" font-family="JetBrains Mono" font-size="9">direct to AWS: sgp_ is rejected</text>
+            </svg>
+            <p class="mt-3 text-xs text-zinc-400 leading-relaxed">A kill zeroizes the keys in broker memory. Nothing the agent holds works against AWS.</p>
+          </div>
+        </div>
+
+        <div class="prose-sg mt-6">
+          <p>
+            One honest caveat: this protects the credentials SessionGate issues. If you also leave long-lived keys in the same environment, or the runner has an instance role with broad access, the proxy cannot help with those. That is what the pre-merge linter and your network controls are for.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 03 -->
+    <section class="border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 py-16">
+        <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">03 / Defense in layers</div>
+        <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-[-0.02em] text-white">Three layers, each covering the gap in the one before.</h2>
+
+        <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 01 Â· BEFORE MERGE</div>
+            <h3 class="text-sm font-semibold text-white">sessiongate-lint@v0.1.2</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Free, zero-dependency GitHub Action (Apache-2.0). Fails the PR on wildcards, unanchored parameter regexes, policies over the 2,048 byte STS limit, and credential-minting actions. Needs no AWS credentials.
+            </p>
+          </div>
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 02 Â· AT RUNTIME</div>
+            <h3 class="text-sm font-semibold text-white">BYOC SigV4 proxy</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Runs in your VPC. Streams S3 bodies with <code class="font-mono text-zinc-300">UNSIGNED-PAYLOAD</code> over TLS, enforces weighted <code class="font-mono text-zinc-300">max_cost_units</code>, ships alert-only tripwires (auto-kill is opt-in), and syncs kills across replicas with LISTEN/NOTIFY plus a 2s overlap poll.
+            </p>
+          </div>
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 03 Â· SPEND BACKSTOP</div>
+            <h3 class="text-sm font-semibold text-white">CostGraph webhook</h3>
+            <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+              Sessions carry STS tags (<code class="font-mono text-zinc-300">owner</code>, <code class="font-mono text-zinc-300">team</code>, <code class="font-mono text-zinc-300">repo</code>, <code class="font-mono text-zinc-300">workflow</code>, <code class="font-mono text-zinc-300">run_id</code>) taken from the verified OIDC token. A spend alert can hit <code class="font-mono text-zinc-300">POST /webhooks/costgraph</code> and kill only the matching run.
+            </p>
+          </div>
+        </div>
+
+        <div class="prose-sg mt-8">
+          <p>
+            The webhook follows the Standard Webhooks scheme: <code>webhook-id</code>, <code>webhook-timestamp</code> and an HMAC-SHA256 <code>webhook-signature</code> over <code>id.timestamp.body</code>, signed with your <code>whsec_&lt;base64-secret&gt;</code>. Requests outside a 5 minute window or with a bad signature are rejected. Retries reuse the same <code>webhook-id</code>, so they are deduplicated. A payload with no target filter is refused rather than killing everything.
+          </p>
+          <p>
+            Be clear-eyed about timing: cost alerts follow AWS billing data, so this layer is a backstop, not the fast path. The fast path is the proxy kill.
+          </p>
+        </div>
+
+        <!-- SG_ADJACENT_NAV_START -->
+<!-- SG_ADJACENT_NAV_END -->
+
+        <div class="mt-6 p-6 rounded-lg border border-white/[0.08] bg-[#111114] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-semibold text-white">Try it and tell us where it breaks</div>
+            <div class="mt-1 text-xs text-zinc-400">Install the linter from GitHub Marketplace, or poke at the simulator.</div>
+          </div>
+          <div class="flex flex-wrap gap-3 text-sm">
+            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center px-4 py-2 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">Install v0.1.2</a>
+            <a href="../index.html#console"
+               class="inline-flex items-center px-4 py-2 rounded-md border border-white/15 bg-[#09090B] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Open simulator</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-[#09090B]">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
+      <div><span class="text-zinc-300 font-medium">SessionGate</span> Â· Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
+      <div class="flex flex-wrap items-center gap-5 font-mono">
+        <a href="../index.html" class="hover:text-zinc-300 transition-colors">Home</a>
+        <a href="../feed.html" class="hover:text-zinc-300 transition-colors">RSS</a>
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
+        <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

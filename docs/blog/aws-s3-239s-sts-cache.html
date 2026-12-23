@@ -86,7 +86,7 @@
         <a href="../blog.html" class="inline-block mb-5 text-xs font-mono text-zinc-400 hover:text-white transition-colors">&larr; Back to Engineering Research</a>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          <span>Engineering Research · AWS IAM &amp; Agent Containment · Dec 22, 2026</span>
+          <span>Engineering Research Â· AWS IAM &amp; Agent Containment Â· Dec 22, 2026</span>
         </div>
         <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
           We Measured How Long AWS S3 Keeps Revoked STS Credentials Alive: 239.1 Seconds
@@ -144,7 +144,7 @@
         <div class="mt-8 rounded-lg border border-white/[0.08] bg-[#111114] p-6 space-y-5">
           <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
             <span class="text-xs font-mono uppercase tracking-wider text-zinc-400">Time until a revoked session stops working</span>
-            <span class="text-xs font-mono text-zinc-500">eu-north-1 · measured</span>
+            <span class="text-xs font-mono text-zinc-500">eu-north-1 Â· measured</span>
           </div>
           <div class="space-y-4 text-xs font-mono">
             <div>
@@ -208,7 +208,7 @@
               <text x="20" y="98" fill="#71717A" font-family="JetBrains Mono" font-size="9.5">internet access</text>
               <rect x="226" y="40" width="126" height="70" rx="6" fill="#09090B" stroke="#27272A"/>
               <text x="238" y="64" fill="#FAFAFA" font-family="JetBrains Mono" font-size="10" font-weight="600">AWS APIs</text>
-              <text x="238" y="82" fill="#A1A1AA" font-family="JetBrains Mono" font-size="9.5">S3 · EC2 · Bedrock</text>
+              <text x="238" y="82" fill="#A1A1AA" font-family="JetBrains Mono" font-size="9.5">S3 Â· EC2 Â· Bedrock</text>
               <line x1="138" y1="75" x2="222" y2="75" stroke="#EF4444" stroke-width="1.75" class="signal-path" marker-end="url(#a-red)"/>
               <text x="146" y="66" fill="#F87171" font-family="JetBrains Mono" font-size="9">direct, no gate</text>
             </svg>
@@ -259,21 +259,21 @@
 
         <div class="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
-            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 01 · BEFORE MERGE</div>
+            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 01 Â· BEFORE MERGE</div>
             <h3 class="text-sm font-semibold text-white">sessiongate-lint@v0.1.2</h3>
             <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
               Free, zero-dependency GitHub Action (Apache-2.0). Fails the PR on wildcards, unanchored parameter regexes, policies over the 2,048 byte STS limit, and credential-minting actions. Needs no AWS credentials.
             </p>
           </div>
           <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
-            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 02 · AT RUNTIME</div>
+            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 02 Â· AT RUNTIME</div>
             <h3 class="text-sm font-semibold text-white">BYOC SigV4 proxy</h3>
             <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
               Runs in your VPC. Streams S3 bodies with <code class="font-mono text-zinc-300">UNSIGNED-PAYLOAD</code> over TLS, enforces weighted <code class="font-mono text-zinc-300">max_cost_units</code>, ships alert-only tripwires (auto-kill is opt-in), and syncs kills across replicas with LISTEN/NOTIFY plus a 2s overlap poll.
             </p>
           </div>
           <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
-            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 03 · SPEND BACKSTOP</div>
+            <div class="text-xs font-mono text-emerald-400 mb-2">LAYER 03 Â· SPEND BACKSTOP</div>
             <h3 class="text-sm font-semibold text-white">CostGraph webhook</h3>
             <p class="mt-1.5 text-xs text-zinc-400 leading-relaxed">
               Sessions carry STS tags (<code class="font-mono text-zinc-300">owner</code>, <code class="font-mono text-zinc-300">team</code>, <code class="font-mono text-zinc-300">repo</code>, <code class="font-mono text-zinc-300">workflow</code>, <code class="font-mono text-zinc-300">run_id</code>) taken from the verified OIDC token. A spend alert can hit <code class="font-mono text-zinc-300">POST /webhooks/costgraph</code> and kill only the matching run.
@@ -290,10 +290,9 @@
           </p>
         </div>
 
-        <a href="./sigv4-proxy-bypass-paths.html" class="mt-10 block p-5 rounded-lg border border-emerald-500/20 bg-[#111114] hover:border-emerald-500/40 transition-colors">
-          <div class="text-xs font-mono uppercase tracking-wider text-emerald-400">Next in Research</div>
-          <div class="mt-1 text-sm font-semibold text-white">Post #02 · 6 Bypass Paths We Had to Close Building an AWS SigV4 Proxy for AI Agents &rarr;</div>
-        </a>
+        <!-- SG_ADJACENT_NAV_START -->
+
+<!-- SG_ADJACENT_NAV_END -->
 
         <div class="mt-6 p-6 rounded-lg border border-white/[0.08] bg-[#111114] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -313,7 +312,7 @@
 
   <footer class="bg-[#09090B]">
     <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
-      <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
+      <div><span class="text-zinc-300 font-medium">SessionGate</span> Â· Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
       <div class="flex flex-wrap items-center gap-5 font-mono">
         <a href="../index.html" class="hover:text-zinc-300 transition-colors">Home</a>
         <a href="../feed.html" class="hover:text-zinc-300 transition-colors">RSS</a>
