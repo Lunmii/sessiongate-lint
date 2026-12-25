@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revoking STS Sessions Across EC2, CloudWatch Logs and Metrics: Live eu-north-1 Numbers | SessionGate</title>
+  <meta name="description" content="We ran live inline IAM Deny benchmarks across EC2, CloudWatch Logs and CloudWatch Metrics in eu-north-1, testing both aws:userid and aws:PrincipalTag/run_id revocation." />
+  <link rel="canonical" href="https://lunmii.github.io/sessiongate-lint/blog/aws-multiservice-sts-revocation-benchmark.html" />
+  <link rel="alternate" type="application/rss+xml" title="SessionGate Engineering Research" href="../feed.xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body { background-color: #09090B; color: #FAFAFA; font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+    .subtle-grid {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .prose-sg p { color: #A1A1AA; line-height: 1.75; font-size: 15px; }
+    .prose-sg p + p { margin-top: 1rem; }
+    .prose-sg strong { color: #E4E4E7; font-weight: 500; }
+    .prose-sg code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #E4E4E7; background: rgba(255,255,255,0.05); padding: 1px 5px; border-radius: 4px; }
+    pre.codeblock { font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.65; color: #D4D4D8; background: #111114; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin-top: 1rem; }
+    pre.codeblock .c { color: #71717A; }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-200">
+
+  <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#09090B]/85 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
+      <a href="../index.html" class="flex items-center gap-2.5 shrink-0">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2.25" y="2.25" width="19.5" height="19.5" rx="4.5" stroke="#E4E4E7" stroke-width="1.5"/>
+          <path d="M8 8.5V15.5M16 8.5V15.5M8 12H16" stroke="#10B981" stroke-width="1.75" stroke-linecap="square"/>
+        </svg>
+        <span class="font-semibold tracking-tight text-[15px] text-white">SessionGate</span>
+        <span class="hidden sm:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-zinc-400 border border-white/10 rounded bg-white/[0.03]">v0.1.2</span>
+      </a>
+      <nav class="hidden md:flex items-center gap-7 text-[13px] font-medium text-zinc-400">
+        <a href="../index.html#benchmark" class="hover:text-white transition-colors">Benchmark</a>
+        <a href="../index.html#architecture" class="hover:text-white transition-colors">Architecture</a>
+        <a href="../index.html#controls" class="hover:text-white transition-colors">Security Controls</a>
+        <a href="../blog.html" class="text-white">Research</a>
+      </nav>
+      <div class="flex items-center gap-2.5 text-[13px] shrink-0">
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+           class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-white/10 text-zinc-300 hover:text-white hover:border-white/20 bg-white/[0.02] transition-colors font-medium">GitHub Action</a>
+        <a href="../index.html#console"
+           class="inline-flex items-center px-3.5 py-1.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">Open Console</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="relative subtle-grid border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 pt-16 pb-14 sm:pt-20">
+        <a href="../blog.html" class="inline-block mb-5 text-xs font-mono text-zinc-400 hover:text-white transition-colors">&larr; Back to Engineering Research</a>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>Engineering Research · Post #03 · Live Benchmark · Dec 31, 2026</span>
+        </div>
+        <h1 class="text-3xl sm:text-4xl lg:text-[44px] font-semibold tracking-[-0.03em] leading-[1.1] text-white">
+          Revoking STS Sessions Across EC2, CloudWatch Logs and Metrics: Live eu-north-1 Numbers
+        </h1>
+        <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-3xl">
+          After our S3 test showed a warm STS session surviving an inline IAM Deny for 239.1 seconds, the obvious follow-up was whether S3 is an outlier. We extended our Go probe to EC2, CloudWatch Logs and CloudWatch Metrics in <code class="font-mono text-zinc-200">eu-north-1</code> and tested both <code class="font-mono text-zinc-200">aws:userid</code> and <code class="font-mono text-zinc-200">aws:PrincipalTag/run_id</code> denials.
+        </p>
+
+        <div class="mt-10 grid grid-cols-2 lg:grid-cols-4 border border-white/[0.08] rounded-lg bg-[#111114] divide-x divide-y lg:divide-y-0 divide-white/[0.08]">
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">EC2 cutoff</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-red-400">113.8s</div>
+            <div class="mt-1 text-xs text-zinc-400">98 calls allowed (both runs)</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">CW Logs cutoff</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-amber-400">55.1s</div>
+            <div class="mt-1 text-xs text-zinc-400">48 calls allowed (both runs)</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">CW Metrics</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-white">15.8–51.4s</div>
+            <div class="mt-1 text-xs text-zinc-400">13 to 43 calls allowed</div>
+          </div>
+          <div class="p-5">
+            <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Resurrections</div>
+            <div class="mt-1.5 text-2xl font-semibold font-mono text-emerald-400">0</div>
+            <div class="mt-1 text-xs text-zinc-400">0 transient errors across 6 runs</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="border-b border-white/[0.08]">
+      <div class="max-w-4xl mx-auto px-5 sm:px-6 py-16 space-y-14">
+
+        <!-- 01 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">01 / Setup</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">One isolated role, three AWS protocols, two Deny conditions.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              We deployed a throwaway IAM stack in <code>eu-north-1</code> with a read-only target role allowed only <code>ec2:DescribeRegions</code>, <code>cloudwatch:ListMetrics</code> and <code>logs:DescribeLogGroups</code>, plus an operator user allowed only <code>sts:AssumeRole</code>, <code>sts:TagSession</code> and inline policy management on that single role. Total AWS spend was zero.
+            </p>
+            <p>
+              For each service, our pure-Go SigV4 probe assumed the role with six STS session tags (<code>owner</code>, <code>team</code>, <code>repo</code>, <code>workflow</code>, <code>run_id</code>, <code>session_id</code>), ran two baseline polls at a 1 second interval, then called <code>iam:PutRolePolicy</code> to attach an explicit Deny targeting only that session. It kept polling until three consecutive denials confirmed cutoff, then deleted the inline policy in a deferred cleanup.
+            </p>
+            <p>
+              We ran the full three-service pass twice: first denying on <code>aws:userid</code> (matching the exact assumed-role session), and a few minutes later denying on <code>aws:PrincipalTag/run_id</code> to check whether tag-based revocation behaves any differently.
+            </p>
+          </div>
+        </article>
+
+        <!-- 02 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">02 / Results</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">Every service has its own cache window. Tag-based Deny hits the same one.</h2>
+
+          <div class="mt-6 rounded-lg border border-white/[0.08] bg-[#111114] overflow-x-auto">
+            <table class="w-full text-left font-mono text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-white/[0.08] text-zinc-400">
+                  <th class="py-3 px-4 font-medium">Service</th>
+                  <th class="py-3 px-4 font-medium">Protocol</th>
+                  <th class="py-3 px-4 font-medium">Action</th>
+                  <th class="py-3 px-4 font-medium text-right">aws:userid Deny</th>
+                  <th class="py-3 px-4 font-medium text-right">PrincipalTag Deny</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/[0.06] text-zinc-300">
+                <tr>
+                  <td class="py-3 px-4 text-white">Amazon S3 <span class="text-zinc-500">(Post #01)</span></td>
+                  <td class="py-3 px-4 text-zinc-400">REST XML</td>
+                  <td class="py-3 px-4">s3:HeadObject</td>
+                  <td class="py-3 px-4 text-right text-red-400">239.1s (44 calls)</td>
+                  <td class="py-3 px-4 text-right text-zinc-500">not re-run</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 text-white">Amazon EC2</td>
+                  <td class="py-3 px-4 text-zinc-400">Query XML</td>
+                  <td class="py-3 px-4">ec2:DescribeRegions</td>
+                  <td class="py-3 px-4 text-right text-red-400">113.8s (98 calls)</td>
+                  <td class="py-3 px-4 text-right text-red-400">113.8s (98 calls)</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 text-white">CloudWatch Logs</td>
+                  <td class="py-3 px-4 text-zinc-400">JSON-RPC 1.1</td>
+                  <td class="py-3 px-4">logs:DescribeLogGroups</td>
+                  <td class="py-3 px-4 text-right text-amber-400">55.2s (48 calls)</td>
+                  <td class="py-3 px-4 text-right text-amber-400">55.1s (48 calls)</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 text-white">CloudWatch Metrics</td>
+                  <td class="py-3 px-4 text-zinc-400">Query XML</td>
+                  <td class="py-3 px-4">cloudwatch:ListMetrics</td>
+                  <td class="py-3 px-4 text-right text-zinc-200">15.8s (13 calls)</td>
+                  <td class="py-3 px-4 text-right text-amber-400">51.4s (43 calls)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="prose-sg mt-6">
+            <p>
+              <strong>EC2 stopped at 113,750 ms on the first run and 113,808 ms on the second.</strong> Both runs allowed exactly 98 calls after the inline Deny went in, landing within 58 milliseconds of each other. That is consistent with a ~2 minute authorization cache TTL per session in <code>eu-north-1</code>, minus the two baseline polls and the <code>PutRolePolicy</code> round trip.
+            </p>
+            <p>
+              <strong>CloudWatch Logs stopped at 55,224 ms and 55,147 ms</strong> (48 calls both times, 77 milliseconds apart), which lines up with a ~1 minute cache window.
+            </p>
+            <p>
+              <strong>CloudWatch Metrics landed at 15.8s on the first pass and 51.4s on the second</strong> (13 vs 43 calls). Both fall inside a ~1 minute window, likely depending on where the request landed relative to the backend cache or policy sync boundary.
+            </p>
+            <p>
+              Once each service flipped to denied, we saw zero resurrections across the three confirmation polls and zero transient errors.
+            </p>
+          </div>
+        </article>
+
+        <!-- 03 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">03 / Small implementation detail that almost tripped the probe</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">CloudWatch Logs denies with HTTP 400, not HTTP 403.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              When an IAM Deny kicks in, S3, EC2 (<code>UnauthorizedOperation</code>) and CloudWatch Metrics (<code>AccessDenied</code>) return HTTP 403. CloudWatch Logs over JSON-RPC 1.1 returns <strong>HTTP 400</strong> with <code>{"__type":"AccessDeniedException"}</code> in the body.
+            </p>
+            <p>
+              If you write a revocation monitor, a proxy tripwire or a benchmark that only counts HTTP 403s as authorization failures, you will miss JSON-RPC denials completely. Checking both status code and error code in the response body is worth doing from the start.
+            </p>
+          </div>
+        </article>
+
+        <!-- 04 -->
+        <article>
+          <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">04 / What this changes (and caveats)</div>
+          <h2 class="mt-1 text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-white">Tag-based revocation works cleanly, and still cannot beat the data-plane cache.</h2>
+          <div class="prose-sg mt-4">
+            <p>
+              Two practical takeaways from running this against real AWS instead of mocks:
+            </p>
+            <p>
+              First, passing <code>sts:TagSession</code> tags on <code>AssumeRole</code> and matching them with <code>aws:PrincipalTag/run_id</code> works cleanly across all three services. That is useful for per-run cost attribution and ABAC guardrails.
+            </p>
+            <p>
+              Second, switching from <code>aws:userid</code> to <code>aws:PrincipalTag/run_id</code> did not shorten revocation latency anywhere. S3 (~4 min), EC2 (~2 min) and CloudWatch Logs (~1 min) still serve warm sessions until their own cache entry expires. If an agent holds raw STS keys, an inline IAM Deny is a cleanup mechanism, not an instant kill switch. To cut off a session in milliseconds, the agent still cannot hold the STS keys directly.
+            </p>
+            <p>
+              <strong>Caveats:</strong> this is two passes per service in a single region (<code>eu-north-1</code>) on one morning, using read-only calls polled once per second. Time is measured from when <code>PutRolePolicy</code> is issued, so it includes the IAM API round trip. Other regions, write endpoints or higher request rates may behave differently.
+            </p>
+          </div>
+<pre class="codeblock"><span class="c"># Reproduce against your own throwaway IAM role ($0.00 AWS spend)</span>
+go run ./cmd/probe -mode live-aws-bench -region eu-north-1 \
+  -services ec2,monitoring,logs -deny-by userid
+
+go run ./cmd/probe -mode live-aws-bench -region eu-north-1 \
+  -services ec2,monitoring,logs -deny-by principal-tag</pre>
+        </article>
+
+        <!-- SG_ADJACENT_NAV_START -->
+        <!-- SG_ADJACENT_NAV_END -->
+
+        <div class="p-6 rounded-lg border border-white/[0.08] bg-[#111114] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="text-sm font-semibold text-white">Measured a different service or region?</div>
+            <div class="mt-1 text-xs text-zinc-400">Install the free PR linter, or send us your numbers to compare.</div>
+          </div>
+          <div class="flex flex-wrap gap-3 text-sm">
+            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center px-4 py-2 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">Install v0.1.2</a>
+            <a href="../index.html#console"
+               class="inline-flex items-center px-4 py-2 rounded-md border border-white/15 bg-[#09090B] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">Open simulator</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-[#09090B]">
+    <div class="max-w-6xl mx-auto px-5 sm:px-6 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-zinc-500">
+      <div><span class="text-zinc-300 font-medium">SessionGate</span> · Zero-Trust AWS Credential Broker &amp; SigV4 Proxy</div>
+      <div class="flex flex-wrap items-center gap-5 font-mono">
+        <a href="../index.html" class="hover:text-zinc-300 transition-colors">Home</a>
+        <a href="../feed.xml" class="hover:text-zinc-300 transition-colors">RSS</a>
+        <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-300 transition-colors">GitHub Marketplace (v0.1.2)</a>
+        <a href="mailto:lumii.dev@gmail.com" class="hover:text-zinc-300 transition-colors">lumii.dev@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
