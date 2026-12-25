@@ -1,17 +1,25 @@
 name: Blog auto-publish
 
-# Posts in blog/posts.json go live on their publish_date. This rebuilds docs/ every day
-# and commits the result, so nobody has to run anything on the day.
+# Builds docs/ for today's UTC date and deploys directly to GitHub Pages.
+# Never commits to main, so branch protection requiring pull requests works untouched.
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "5 0,8 * * *"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -22,17 +30,24 @@ jobs:
         with:
           go-version: "1.26"
 
-      - name: Rebuild site for today's date
+      - name: Rebuild site for current UTC date
         run: go run ./cmd/blogctl -build
 
-      - name: Commit and push if anything changed
-        run: |
-          if [ -n "$(git status --porcelain docs/)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add docs/
-            git commit -m "chore(blog): auto-publish scheduled research post"
-            git push
-          else
-            echo "Nothing to publish today."
-          fi
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
