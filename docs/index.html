@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <link rel="alternate" type="application/rss+xml" title="SessionGate Engineering Research" href="./feed.xml" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SessionGate — Zero-Trust AWS Credential Broker &amp; SigV4 Kill Switch</title>
+  <title>SessionGate — Runtime Security Gateway &amp; Kill Switch for AI Agents on AWS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -90,33 +90,51 @@
         <div class="max-w-3xl">
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/10 bg-[#111114] text-xs font-mono text-zinc-300 mb-6">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-            <span>BYOC AWS Credential Broker &amp; Server-Side SigV4 Proxy</span>
+            <span>Runtime Security Gateway &amp; Kill Switch for AI Agents on AWS</span>
           </div>
 
           <h1 class="text-4xl sm:text-5xl lg:text-[54px] font-semibold tracking-[-0.03em] leading-[1.08] text-white">
-            Deterministic IAM boundaries for autonomous AWS agents.
+            Stop a rogue AI agent on AWS in milliseconds, not four minutes.
           </h1>
 
           <p class="mt-5 text-base sm:text-lg text-zinc-400 leading-relaxed max-w-2xl">
-            AWS STS credentials stay cached on S3 for nearly four minutes after an inline IAM Deny.
-            <span class="text-zinc-200">SessionGate</span> keeps raw STS keys off your agents, enforces regex-pinned session policies under 2,048 bytes, and cuts off rogue sessions in <span class="text-white font-medium">&lt;10ms locally</span>.
+            When an AI agent goes off script, AWS can keep honoring its revoked keys for up to 4 minutes (<span class="text-zinc-200">239.1s measured on S3</span>).
+            <span class="text-zinc-200">SessionGate</span> sits in front of AWS, holds the real keys safely on your server so the agent never gets them, and cuts off a bad run in <span class="text-white font-medium">&lt;10ms</span>.
           </p>
 
           <div class="mt-8 flex flex-wrap items-center gap-3 text-sm">
-            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
+            <a href="#console"
                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-white text-zinc-950 font-medium hover:bg-zinc-200 transition-colors">
-              Install sessiongate-lint@v0.1.2
+              Try Live Kill-Switch Demo
               <span aria-hidden="true">→</span>
             </a>
-            <a href="#console"
+            <a href="https://github.com/Lunmii/sessiongate-lint" target="_blank" rel="noopener noreferrer"
                class="inline-flex items-center px-4 py-2.5 rounded-md border border-white/15 bg-[#111114] text-zinc-200 font-medium hover:border-white/30 hover:text-white transition-colors">
-              Inspect Control Plane
+              Free Pre-Merge GitHub Action (sessiongate-lint)
             </a>
           </div>
         </div>
 
+        <!-- Product Clarity Strip: Core Product vs Free Entry Tool -->
+        <div class="mt-12 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="p-5 rounded-lg border border-emerald-500/20 bg-[#111114]">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400">Core Product · Runtime Gateway (BYOC)</div>
+            <h2 class="mt-1.5 text-base font-semibold text-white">SessionGate Gateway &amp; Kill Switch</h2>
+            <p class="mt-1.5 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              Runs inside your own AWS VPC. Brokers short-lived STS credentials under the hood, keeps raw keys strictly in server RAM (handing the agent only an opaque <code class="font-mono text-zinc-200">sgp_</code> token), enforces spend/request budgets, and severs killed runs in <strong class="text-zinc-200 font-medium">&lt;10ms locally</strong>.
+            </p>
+          </div>
+          <div class="p-5 rounded-lg border border-white/[0.08] bg-[#111114]">
+            <div class="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Free Open-Source Tool · Pre-Merge CI</div>
+            <h2 class="mt-1.5 text-base font-semibold text-white">sessiongate-lint (GitHub Action v0.1.2)</h2>
+            <p class="mt-1.5 text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              Start in 60 seconds with zero AWS credentials. Scans pull requests to block overly broad agent IAM rules, credential-minting bypasses (<code class="font-mono text-zinc-200">sts:AssumeRole</code>, <code class="font-mono text-zinc-200">secretsmanager</code>), and 2,048-byte STS policy overflows before code merges.
+            </p>
+          </div>
+        </div>
+
         <!-- Key Verified Metrics Strip -->
-        <div class="mt-14 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-white/[0.08] rounded-lg bg-[#111114] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
+        <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border border-white/[0.08] rounded-lg bg-[#111114] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]">
           <div class="p-5">
             <div class="text-xs font-mono uppercase tracking-wider text-zinc-500">Measured S3 Cache Lag</div>
             <div class="mt-1.5 text-2xl font-semibold tracking-tight font-mono text-white">239.1s</div>
